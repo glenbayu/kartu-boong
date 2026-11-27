@@ -1,0 +1,18 @@
+{
+  "name": "Kartu Boong",
+  "short_name": "Kartu Boong",
+  "description": "Game kartu kwartet 52 remi untuk LAN multiplayer dan AI Bot",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#193f2e",
+  "theme_color": "#3d2415",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

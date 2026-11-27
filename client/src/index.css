@@ -1,0 +1,436 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    background-color: #183d2c;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Woven baize / card table green felt surface with subtle natural vignette */
+.table-felt {
+  background-color: #193f2e;
+  background-image:
+    radial-gradient(ellipse at 50% 25%, rgba(44, 108, 76, 0.42) 0%, rgba(25, 63, 46, 0.1) 58%, rgba(11, 31, 22, 0.65) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.03) 0px,
+      rgba(0, 0, 0, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+/* Warm mahogany/teak wooden rail bar */
+.wood-rail {
+  background-color: #3d2415;
+  background-image:
+    linear-gradient(180deg, rgba(255, 232, 198, 0.07) 0%, transparent 35%, rgba(0, 0, 0, 0.28) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 180, 0.02) 0px,
+      rgba(255, 224, 180, 0.02) 2px,
+      transparent 2px,
+      transparent 9px
+    );
+}
+
+/* Warm archival cream card/paper surface */
+.paper-sheet {
+  background-color: #f7f1e3;
+  background-image: linear-gradient(180deg, #faf5ea 0%, #f3ead6 100%);
+  box-shadow:
+    0 12px 28px -8px rgba(8, 22, 15, 0.48),
+    0 2px 0 0 rgba(196, 179, 148, 0.9),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Subtle secondary inset paper tray */
+.paper-inset {
+  background-color: #ede4cf;
+  box-shadow: inset 0 1px 2px rgba(48, 36, 20, 0.08);
+}
+
+/* Classic crimson diamond-lattice playing card back */
+.card-back-pattern {
+  background-color: #8f1d1d;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(247, 236, 211, 0.22) 0px,
+      rgba(247, 236, 211, 0.22) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(247, 236, 211, 0.22) 0px,
+      rgba(247, 236, 211, 0.22) 1px,
+      transparent 1px,
+      transparent 5px
+    );
+}
+
+/* Tactile physical button elevation */
+.btn-crimson {
+  background-color: #b52b27;
+  color: #fffaf0;
+  box-shadow: 0 3px 0 #741815, 0 6px 14px rgba(15, 25, 18, 0.25);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+.btn-crimson:hover:not(:disabled) {
+  background-color: #a1231f;
+}
+.btn-crimson:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #741815, 0 2px 6px rgba(15, 25, 18, 0.2);
+}
+
+.btn-forest {
+  background-color: #1f533b;
+  color: #faf5ea;
+  box-shadow: 0 3px 0 #103121, 0 6px 14px rgba(15, 25, 18, 0.22);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+.btn-forest:hover:not(:disabled) {
+  background-color: #194531;
+}
+.btn-forest:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #103121, 0 2px 6px rgba(15, 25, 18, 0.18);
+}
+
+.btn-brass {
+  background-color: #c89635;
+  color: #211608;
+  box-shadow: 0 3px 0 #8a6219, 0 6px 14px rgba(15, 25, 18, 0.22);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+.btn-brass:hover:not(:disabled) {
+  background-color: #ba892c;
+}
+.btn-brass:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #8a6219, 0 2px 6px rgba(15, 25, 18, 0.18);
+}
+
+.btn-paper {
+  background-color: #faf5ea;
+  color: #2b2218;
+  border: 1.5px solid #c5b496;
+  box-shadow: 0 2px 0 #b39f7e;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+.btn-paper:hover:not(:disabled) {
+  background-color: #fffdf8;
+  border-color: #9e8a67;
+}
+.btn-paper:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 #b39f7e;
+}
+
+/* Custom warm parchment scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(138, 121, 93, 0.12);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(138, 121, 93, 0.45);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 94, 68, 0.7);
+}
+
+/* Physical wooden-rimmed baize card table surface */
+.card-table-frame {
+  background: linear-gradient(145deg, #5c361c 0%, #3b2111 45%, #2b160a 100%);
+  box-shadow:
+    0 22px 48px -12px rgba(4, 14, 9, 0.72),
+    inset 0 2px 2px rgba(255, 224, 180, 0.18),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.card-table-cloth {
+  background-color: #194833;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, rgba(52, 130, 88, 0.55) 0%, rgba(24, 70, 49, 0.35) 52%, rgba(11, 36, 24, 0.85) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.03) 0px,
+      rgba(0, 0, 0, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  box-shadow:
+    inset 0 0 42px rgba(6, 20, 13, 0.7),
+    inset 0 0 0 1px rgba(208, 174, 102, 0.35);
+}
+
+/* Shuffle & Deal animations */
+@keyframes deck-gather {
+  0% {
+    transform: scale(1.12) translateY(-10px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes shuffle-half-left {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  28% {
+    transform: translate(-52px, -6px) rotate(-11deg);
+  }
+  58% {
+    transform: translate(-18px, -12px) rotate(-4deg);
+  }
+  82% {
+    transform: translate(4px, 0) rotate(1deg);
+  }
+}
+
+@keyframes shuffle-half-right {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  28% {
+    transform: translate(52px, 6px) rotate(11deg);
+  }
+  58% {
+    transform: translate(18px, 10px) rotate(4deg);
+  }
+  82% {
+    transform: translate(-4px, 0) rotate(-1deg);
+  }
+}
+
+@keyframes deal-card-fly {
+  0% {
+    left: 50%;
+    top: 48%;
+    transform: translate(-50%, -50%) scale(0.95) rotate(0deg);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    left: var(--target-x);
+    top: var(--target-y);
+    transform: translate(-50%, -50%) scale(0.76) rotate(var(--target-rot));
+    opacity: 0;
+  }
+}
+
+@keyframes transfer-card-fly {
+  0% {
+    left: var(--from-x);
+    top: var(--from-y);
+    transform: translate(-50%, -50%) scale(0.75) rotate(-8deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.22) rotate(4deg);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: var(--to-x);
+    top: var(--to-y);
+    transform: translate(-50%, -50%) scale(0.85) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+@keyframes hand-card-deal-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quartet-celebrate {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.72);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -58%) scale(0.95);
+  }
+}
+
+@keyframes seat-miss-shake {
+  0%, 100% { transform: translate(-50%, -50%) translateX(0); }
+  20% { transform: translate(-50%, -50%) translateX(-6px); }
+  40% { transform: translate(-50%, -50%) translateX(6px); }
+  60% { transform: translate(-50%, -50%) translateX(-4px); }
+  80% { transform: translate(-50%, -50%) translateX(4px); }
+}
+
+.animate-deck-gather {
+  animation: deck-gather 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shuffle-left {
+  animation: shuffle-half-left 0.56s ease-in-out infinite;
+}
+
+.animate-shuffle-right {
+  animation: shuffle-half-right 0.56s ease-in-out infinite;
+}
+
+.animate-deal-fly {
+  animation: deal-card-fly 0.48s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+}
+
+.animate-transfer-fly {
+  animation: transfer-card-fly 1.15s cubic-bezier(0.25, 0.9, 0.3, 1) forwards;
+}
+
+.animate-hand-deal-in {
+  animation: hand-card-deal-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-quartet-pop {
+  animation: quartet-celebrate 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-miss-shake {
+  animation: seat-miss-shake 0.42s ease-in-out;
+}
+
+/* Visual Guess Card Showcase animations */
+@keyframes guess-card-hit {
+  0% {
+    opacity: 0;
+    transform: perspective(420px) rotateY(88deg) scale(0.72);
+  }
+  52% {
+    opacity: 1;
+    transform: perspective(420px) rotateY(-10deg) scale(1.1);
+  }
+  78% {
+    transform: perspective(420px) rotateY(4deg) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(420px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes guess-card-miss {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-6deg);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.06) translateX(-6px) rotate(-5deg);
+  }
+  44% {
+    transform: scale(1.03) translateX(6px) rotate(5deg);
+  }
+  64% {
+    transform: scale(1) translateX(-4px) rotate(-3deg);
+  }
+  82% {
+    transform: scale(1) translateX(3px) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes miss-card-seat-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.65) rotate(-8deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.12) translateX(-5px) rotate(-6deg);
+  }
+  34% {
+    transform: translate(-50%, -55%) scale(1.08) translateX(5px) rotate(6deg);
+  }
+  50% {
+    transform: translate(-50%, -55%) scale(1.04) translateX(-3px) rotate(-3deg);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) scale(0.86) rotate(4deg);
+  }
+}
+
+.animate-guess-card-hit {
+  animation: guess-card-hit 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-guess-card-miss {
+  animation: guess-card-miss 0.56s ease-out forwards;
+}
+
+.animate-miss-card-seat {
+  animation: miss-card-seat-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
