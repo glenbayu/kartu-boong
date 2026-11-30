@@ -63,6 +63,7 @@ interface RoomRecord {
   playerTokens: Map<string, string>; // playerId -> sessionToken
   botTimers: Set<NodeJS.Timeout>;
   idleTurnTimer: NodeJS.Timeout | null;
+  idleTurnDeadlineAt: number | null;
   idleTakeoverPlayerId: string | null;
   eventTimer: NodeJS.Timeout | null;
   botActivity: BotActivity | null;
@@ -156,6 +157,7 @@ export class RoomManager {
           playerTokens: new Map([[playerId, sessionToken]]),
           botTimers: new Set(),
           idleTurnTimer: null,
+          idleTurnDeadlineAt: null,
           idleTakeoverPlayerId: null,
           eventTimer: null,
           botActivity: null,
@@ -186,7 +188,8 @@ export class RoomManager {
           this.serverUrls,
           room.botActivity,
           room.chatMessages,
-          room.defaultBotDifficulty
+          room.defaultBotDifficulty,
+          room.idleTurnDeadlineAt
         );
         const session: SessionCredentials = {
           roomId,
@@ -342,7 +345,8 @@ export class RoomManager {
           this.serverUrls,
           room.botActivity,
           room.chatMessages,
-          room.defaultBotDifficulty
+          room.defaultBotDifficulty,
+          room.idleTurnDeadlineAt
         );
         const session: SessionCredentials = {
           roomId: room.id,
@@ -806,6 +810,7 @@ export class RoomManager {
           }
         });
       });
+      this.broadcastRoomState(room);
       return;
     }
 
@@ -818,6 +823,7 @@ export class RoomManager {
         !current.isBot && idleTakeoverPlayerId === current.id;
       if (!current.isBot && !isIdleTakeover) {
         this.armIdleTurnTakeover(room, current);
+        this.broadcastRoomState(room);
         return;
       }
 
@@ -941,6 +947,7 @@ export class RoomManager {
           });
         });
       });
+      this.broadcastRoomState(room);
     }
   }
 
@@ -1050,13 +1057,16 @@ export class RoomManager {
       clearTimeout(room.idleTurnTimer);
       room.idleTurnTimer = null;
     }
+    room.idleTurnDeadlineAt = null;
   }
 
   private armIdleTurnTakeover(room: RoomRecord, player: ServerPlayer): void {
     this.clearIdleTurnTimer(room);
     const expectedTurn = room.state.turnNumber;
+    room.idleTurnDeadlineAt = Date.now() + IDLE_TURN_TAKEOVER_MS;
     room.idleTurnTimer = setTimeout(() => {
       room.idleTurnTimer = null;
+      room.idleTurnDeadlineAt = null;
       if (
         !this.rooms.has(room.id) ||
         room.state.phase !== 'playing' ||
@@ -1408,7 +1418,8 @@ export class RoomManager {
         this.serverUrls,
         room.botActivity,
         room.chatMessages,
-        room.defaultBotDifficulty
+        room.defaultBotDifficulty,
+        room.idleTurnDeadlineAt
       );
       clientSocket.emit('game:state', sanitized);
     }

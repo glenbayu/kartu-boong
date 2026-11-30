@@ -22,7 +22,8 @@ export function sanitizeGameStateForPlayer(
   serverUrls: ServerUrlsInfo = DEFAULT_SERVER_URLS,
   botActivity: BotActivity | null = null,
   chatMessages: readonly ChatMessage[] = [],
-  defaultBotDifficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY
+  defaultBotDifficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY,
+  idleTurnDeadlineAt: number | null = null
 ): ClientGameState {
   const viewer = viewerPlayerId
     ? state.players.find((p) => p.id === viewerPlayerId) ?? null
@@ -110,6 +111,7 @@ export function sanitizeGameStateForPlayer(
         }
       : null,
     serverNow: Date.now(),
+    idleTurnDeadlineAt,
     serverUrls: {
       local: serverUrls.local,
       lan: [...serverUrls.lan],

@@ -224,6 +224,8 @@ export interface ClientGameState {
   activeEvent: ClientMysteryEvent | null;
   /** Waktu server saat state ini dibuat — dipakai untuk hitung mundur event. */
   serverNow: number;
+  /** Batas waktu sebelum bot mengambil alih giliran pemain yang tidak aktif. */
+  idleTurnDeadlineAt: number | null;
   serverUrls: ServerUrlsInfo;
 }
 

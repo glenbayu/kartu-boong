@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Flame, Loader2, Send, Sparkles, Target, X } from 'lucide-react';
 import {
   formatCardLabel,
@@ -68,6 +69,37 @@ export function GuessBar({
   );
 
   const lastResult = state.lastGuessResult;
+  const [clockNow, setClockNow] = useState(Date.now());
+  const serverOffsetRef = useRef(state.serverNow - Date.now());
+
+  useEffect(() => {
+    serverOffsetRef.current = state.serverNow - Date.now();
+  }, [state.serverNow]);
+
+  useEffect(() => {
+    if (state.idleTurnDeadlineAt === null) return;
+    const interval = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [state.idleTurnDeadlineAt]);
+
+  const idleSecondsLeft =
+    state.idleTurnDeadlineAt === null
+      ? null
+      : Math.max(
+          0,
+          Math.ceil(
+            (state.idleTurnDeadlineAt - (clockNow + serverOffsetRef.current)) /
+              1000
+          )
+        );
+  const idleCountdown =
+    idleSecondsLeft === null
+      ? null
+      : `${Math.floor(idleSecondsLeft / 60)
+          .toString()
+          .padStart(2, '0')}:${(idleSecondsLeft % 60)
+          .toString()
+          .padStart(2, '0')}`;
   const nameOf = (id: string) =>
     state.players.find((p) => p.id === id)?.name ?? id;
 
@@ -152,6 +184,8 @@ export function GuessBar({
                   <span className="italic text-[#f2e4c2]">
                     "{state.botActivity.message}"
                   </span>
+                ) : idleCountdown ? (
+                  `Bot mengambil alih dalam ${idleCountdown}`
                 ) : (
                   'Menunggu aksi berikutnya...'
                 )}
@@ -171,6 +205,11 @@ export function GuessBar({
           {state.streakCount > 0 && (
             <span className="ml-auto inline-flex items-center gap-1 text-[#b52b27]">
               <Flame className="h-3 w-3" /> {state.streakCount}× lanjut
+            </span>
+          )}
+          {idleCountdown && (
+            <span className="ml-auto rounded-md border border-[#b52b27]/30 bg-[#faecea] px-2 py-1 text-[10px] font-extrabold text-[#8f1d1d]">
+              Bot ambil alih {idleCountdown}
             </span>
           )}
         </div>
@@ -475,6 +514,8 @@ export function GuessBar({
                   </span>
                 ) : currentPlayer?.isBot ? (
                   'Menunggu jeda sejenak sebelum giliran berikutnya...'
+                ) : idleCountdown ? (
+                  `Bot mengambil alih dalam ${idleCountdown}`
                 ) : (
                   'Amati tebakan di Catatan Meja untuk melacak kartu.'
                 )}
@@ -506,6 +547,11 @@ export function GuessBar({
                 <span className="inline-flex items-center gap-1 rounded bg-[#b52b27] px-1.5 py-0.5 text-[10px] font-bold text-[#fffaf0]">
                   <Flame className="h-3 w-3" />
                   {state.streakCount}x
+                </span>
+              )}
+              {idleCountdown && (
+                <span className="ml-auto rounded-md border border-[#b52b27]/30 bg-[#faecea] px-2 py-1 text-[10px] font-extrabold text-[#8f1d1d]">
+                  Bot ambil alih {idleCountdown}
                 </span>
               )}
             </div>
