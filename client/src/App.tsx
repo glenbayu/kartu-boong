@@ -7,7 +7,7 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
-  RotateCw,
+  Smartphone,
   Trophy,
   Wifi,
   WifiOff,
@@ -128,15 +128,16 @@ export default function App() {
         <button
           type="button"
           onClick={viewport.toggleAutoLandscape}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#7c5636] bg-[#2a170c] px-2 py-1 text-[10px] font-bold text-[#f3d99d] transition hover:border-[#c89635]"
+          aria-label="Aktifkan orientasi landscape"
+          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#7c5636] bg-[#2a170c] px-2.5 text-[10px] font-bold text-[#f3d99d] transition hover:border-[#c89635] active:scale-95"
           title={
             viewport.autoLandscapeEnabled
               ? 'Ubah ke tampilan Portrait'
               : 'Ubah ke tampilan Landscape'
           }
         >
-          <RotateCw className="h-3 w-3" />
-          <span>{viewport.autoLandscapeEnabled ? 'Portrait' : 'Landscape'}</span>
+          <Smartphone className="h-4 w-4 rotate-90" strokeWidth={2.25} />
+          <span>Landscape</span>
         </button>
       )}
       <button
@@ -254,11 +255,17 @@ export default function App() {
     const compact = viewport.isCompactLandscape;
 
     content = (
-      <div className={compact ? 'min-h-full pb-2' : 'min-h-[100dvh] pb-4 sm:pb-6'}>
+      <div
+        className={
+          compact
+            ? 'flex h-[100dvh] flex-col overflow-hidden'
+            : 'min-h-[100dvh] pb-4 sm:pb-6'
+        }
+      >
         {errorBanner}
 
         {/* Sticky Wooden Table Rail Header */}
-        <header className="wood-rail sticky top-0 z-30 border-b-2 border-[#b89352]/70 shadow-md">
+        <header className="wood-rail sticky top-0 z-30 shrink-0 border-b-2 border-[#b89352]/70 shadow-md">
           <div
             className={`mx-auto flex max-w-[1440px] items-center justify-between gap-2 ${
               compact ? 'px-2.5 py-1.5' : 'px-3 py-2 sm:px-4 sm:py-2.5'
@@ -290,7 +297,7 @@ export default function App() {
                 onClick={() =>
                   setMobileSheet((cur) => (cur === 'score' ? null : 'score'))
                 }
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
+                className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
                   mobileSheet === 'score'
                     ? 'border-[#d6a23e] bg-[#c89635] text-[#211608]'
                     : 'border-[#7c5636] bg-[#2a170c] text-[#f3d99d]'
@@ -308,7 +315,7 @@ export default function App() {
                 onClick={() =>
                   setMobileSheet((cur) => (cur === 'log' ? null : 'log'))
                 }
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
+                className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
                   mobileSheet === 'log'
                     ? 'border-[#d6a23e] bg-[#c89635] text-[#211608]'
                     : 'border-[#7c5636] bg-[#2a170c] text-[#f0e3cb]'
@@ -325,7 +332,7 @@ export default function App() {
                   setMobileSheet((cur) => (cur === 'chat' ? null : 'chat'));
                   setSeenMobileChats(totalChats);
                 }}
-                className={`relative inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
+                className={`relative inline-flex min-h-9 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition sm:text-[11px] lg:hidden ${
                   mobileSheet === 'chat'
                     ? 'border-[#d6a23e] bg-[#c89635] text-[#211608]'
                     : 'border-[#7c5636] bg-[#2a170c] text-[#f0e3cb]'
@@ -398,11 +405,11 @@ export default function App() {
         <main
           className={`mx-auto grid max-w-[1440px] items-start gap-4 ${
             compact
-              ? 'mt-1.5 px-2'
+              ? 'h-full min-h-0 w-full max-w-none flex-1 grid-cols-1 grid-rows-1 gap-1 overflow-hidden px-1.5 py-1'
               : 'mt-2.5 px-2 sm:mt-4 sm:px-4 lg:grid-cols-12'
           }`}
         >
-          <div className={compact ? 'min-w-0' : 'min-w-0 lg:col-span-9'}>
+          <div className={compact ? 'h-full min-h-0 min-w-0' : 'min-w-0 lg:col-span-9'}>
             <CardTableArena
               state={gameState}
               selectedTargetId={selectedTargetId}

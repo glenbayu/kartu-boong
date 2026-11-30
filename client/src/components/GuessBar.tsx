@@ -164,10 +164,19 @@ export function GuessBar({
 
     // Compact Landscape — YOUR TURN: ultra-clean 2-line wide action strip (total ~92px tall, 0 overlap!)
     return (
-      <section className="paper-sheet flex min-w-0 flex-col gap-1.5 rounded-xl border-2 border-[#c89635] px-2.5 py-2">
+      <section className="paper-sheet flex min-w-0 flex-col gap-1 rounded-xl border-2 border-[#c89635] px-2 py-1.5">
+        <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-[#7a5310]">
+          <Target className="h-3 w-3" />
+          <span>Giliran kamu</span>
+          {state.streakCount > 0 && (
+            <span className="ml-auto inline-flex items-center gap-1 text-[#b52b27]">
+              <Flame className="h-3 w-3" /> {state.streakCount}× lanjut
+            </span>
+          )}
+        </div>
         {/* Line 1: Target pills + Rank pills */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             <span className="text-[10px] font-extrabold uppercase text-[#6a5c47]">
               Target:
             </span>
@@ -178,7 +187,7 @@ export function GuessBar({
                   key={target.id}
                   type="button"
                   onClick={() => onSelectTarget(target.id)}
-                  className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                   className={`min-h-9 touch-manipulation cursor-pointer rounded border px-2 py-1 text-[11px] font-bold transition ${
                     active
                       ? 'border-[#8e1f1c] bg-[#b52b27] text-[#fffaf0]'
                       : 'border-[#cbbba0] bg-[#fffdf7] text-[#2b2218]'
@@ -190,7 +199,7 @@ export function GuessBar({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             <span className="text-[10px] font-extrabold uppercase text-[#6a5c47]">
               Angka:
             </span>
@@ -201,7 +210,7 @@ export function GuessBar({
                   key={rank}
                   type="button"
                   onClick={() => onSelectRank(rank)}
-                  className={`min-w-6 cursor-pointer rounded border px-1.5 py-0.5 font-display text-[10px] font-extrabold transition ${
+                   className={`min-h-9 min-w-9 touch-manipulation cursor-pointer rounded border px-2 py-1 font-display text-xs font-extrabold transition ${
                     active
                       ? 'border-[#103121] bg-[#1f533b] text-[#faf5ea]'
                       : 'border-[#cbbba0] bg-[#fffdf7] text-[#1f1a14]'
@@ -215,7 +224,7 @@ export function GuessBar({
         </div>
 
         {/* Line 2: Suit pills + Submit CTA */}
-        <div className="flex items-center justify-between gap-2 border-t border-[#dfd3bc] pt-1.5">
+        <div className="flex items-center justify-between gap-2 border-t border-[#dfd3bc] pt-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             <span className="text-[10px] font-extrabold uppercase text-[#6a5c47]">
               Simbol:
@@ -234,7 +243,7 @@ export function GuessBar({
                     key={suit}
                     type="button"
                     onClick={() => onSelectSuit(suit)}
-                    className={`inline-flex cursor-pointer items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                   className={`inline-flex min-h-9 min-w-9 touch-manipulation cursor-pointer items-center justify-center gap-1 rounded border px-2 py-1 text-[11px] font-bold transition ${
                       active
                         ? 'border-[#b52b27] bg-[#fff7eb] text-[#1f1a14] ring-1 ring-[#b52b27]'
                         : 'border-[#cbbba0] bg-[#fffdf7] text-[#2b2218]'
@@ -262,7 +271,7 @@ export function GuessBar({
                 });
               }
             }}
-            className="btn-crimson inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
+            className="btn-crimson inline-flex min-h-10 shrink-0 touch-manipulation items-center gap-1 rounded-lg px-3 py-1 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Send className="h-3 w-3" />
             <span>{submitting ? '...' : 'Tebak Kartu'}</span>

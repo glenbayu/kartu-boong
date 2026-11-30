@@ -581,11 +581,15 @@ export function CardTableArena({
   const mobileOpponents = state.players.filter((p) => p.id !== state.meId);
 
   return (
-    <div className="card-table-frame rounded-[20px] p-1.5 sm:rounded-[28px] sm:p-3 md:rounded-[40px]">
+    <div
+      className={`card-table-frame rounded-[20px] p-1.5 sm:rounded-[28px] sm:p-3 md:rounded-[40px] ${
+        compactLandscape ? 'h-full min-h-0 overflow-hidden' : ''
+      }`}
+    >
       <div
         className={`card-table-cloth relative flex flex-col overflow-hidden rounded-[15px] sm:rounded-[22px] md:rounded-[32px] ${
           compactLandscape
-            ? 'h-[296px] px-2 py-1.5'
+            ? 'h-[min(296px,calc(100dvh-76px))] min-h-0 px-2 py-1.5'
             : 'px-2.5 py-2.5 sm:px-4 sm:py-3.5 md:h-[730px] xl:h-[744px]'
         }`}
       >

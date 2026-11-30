@@ -125,9 +125,13 @@ export function LobbyScreen({
   };
 
   return (
-    <div className={`flex flex-col overflow-x-hidden ${compactLandscape ? 'min-h-full' : 'min-h-[100dvh]'}`}>
+    <div className="flex min-h-[100dvh] flex-col overflow-x-clip touch-pan-y">
       {/* Wooden Top Rail */}
-      <header className="wood-rail border-b-2 border-[#b89352]/70 px-3 py-2 shadow-md sm:px-4 sm:py-3">
+      <header
+        className={`wood-rail shrink-0 border-b-2 border-[#b89352]/70 shadow-md ${
+          compactLandscape ? 'px-3 py-1.5' : 'px-3 py-2 sm:px-4 sm:py-3'
+        }`}
+      >
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <span className="font-display text-base font-extrabold text-[#faf5ea] sm:text-xl">
@@ -154,8 +158,10 @@ export function LobbyScreen({
 
       {/* Main Content */}
       <div
-        className={`mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center ${
-          compactLandscape ? 'px-3 py-3' : 'px-3 py-5 sm:px-4 sm:py-8'
+        className={`mx-auto flex w-full flex-1 flex-col justify-center ${
+          compactLandscape
+            ? 'max-w-none px-3 py-3'
+            : 'max-w-5xl px-3 py-5 sm:px-4 sm:py-8'
         }`}
       >
         <div
@@ -169,19 +175,27 @@ export function LobbyScreen({
           <div
             className={`paper-sheet relative min-w-0 rounded-2xl border border-[#c8b89a] ${
               compactLandscape
-                ? 'col-span-7 p-3.5'
+                ? 'col-span-7 p-3'
                 : 'p-4 sm:p-6 md:col-span-7'
             }`}
           >
             <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#dfd3bc]" />
 
             <div className="relative">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#dfd3bc] pb-3">
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b border-[#dfd3bc] ${
+                  compactLandscape ? 'mb-2 pb-1.5' : 'mb-4 pb-3'
+                }`}
+              >
                 <div>
-                  <h1 className="font-display text-2xl font-bold text-[#1f1a14]">
+                  <h1
+                    className={`font-display font-bold text-[#1f1a14] ${
+                      compactLandscape ? 'text-lg' : 'text-2xl'
+                    }`}
+                  >
                     Kursi Pemain ({state.players.length}/{MAX_PLAYERS})
                   </h1>
-                  <p className="text-xs text-[#6a5e4b]">
+                  <p className={`${compactLandscape ? 'text-[10px]' : 'text-xs'} text-[#6a5e4b]`}>
                     Urutan duduk di bawah ini adalah arah giliran searah jarum jam.
                   </p>
                 </div>
@@ -198,18 +212,30 @@ export function LobbyScreen({
                 </span>
               </div>
 
-              <div className="flex flex-col gap-2">
+              <div
+                className={
+                  compactLandscape
+                    ? 'grid grid-cols-2 gap-1'
+                    : 'flex flex-col gap-2'
+                }
+              >
                 {state.players.map((player, index) => (
                   <div
                     key={player.id}
-                    className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+                    className={`flex items-center justify-between rounded-xl border ${
+                      compactLandscape ? 'px-2 py-1' : 'px-3.5 py-2.5'
+                    } ${
                       player.id === state.meId
                         ? 'border-[#1f533b]/55 bg-[#eef7f1]'
                         : 'border-[#ddd0b8] bg-[#fffdf7]'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#d6c8ad] bg-[#f4ecda] font-display text-sm font-extrabold text-[#4a3e2d]">
+                      <div
+                        className={`flex shrink-0 items-center justify-center rounded-lg border border-[#d6c8ad] bg-[#f4ecda] font-display font-extrabold text-[#4a3e2d] ${
+                          compactLandscape ? 'h-7 w-7 text-xs' : 'h-9 w-9 text-sm'
+                        }`}
+                      >
                         #{index + 1}
                       </div>
 
@@ -220,7 +246,11 @@ export function LobbyScreen({
                           ) : (
                             <User className="h-4 w-4 shrink-0 text-[#1f533b]" />
                           )}
-                          <span className="truncate text-sm font-extrabold text-[#1f1a14]">
+                          <span
+                            className={`truncate font-extrabold text-[#1f1a14] ${
+                              compactLandscape ? 'text-xs' : 'text-sm'
+                            }`}
+                          >
                             {player.name}
                           </span>
                           {player.id === state.meId && (
@@ -245,7 +275,7 @@ export function LobbyScreen({
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-[#726450]">
+                        <p className={`mt-0.5 ${compactLandscape ? 'text-[10px]' : 'text-xs'} text-[#726450]`}>
                           {player.isBot
                             ? BOT_DIFFICULTY_META[
                                 player.botDifficulty ?? state.defaultBotDifficulty
@@ -342,8 +372,12 @@ export function LobbyScreen({
               </div>
 
               {/* Lobby Chat */}
-              <div className="mt-4 border-t border-[#dfd3bc] pt-3.5">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#5c503f]">
+              <div
+                className={`border-t border-[#dfd3bc] ${
+                  compactLandscape ? 'mt-2 pt-1.5' : 'mt-4 pt-3.5'
+                }`}
+              >
+                <div className="mb-1 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#5c503f]">
                   <MessageSquare className="h-3.5 w-3.5 text-[#a67317]" />
                   <span>Obrolan Lobby</span>
                 </div>
@@ -351,7 +385,7 @@ export function LobbyScreen({
                   messages={state.chatMessages}
                   meId={state.meId}
                   onSendChat={onSendChat}
-                  listClassName={compactLandscape ? 'h-24' : 'h-32'}
+                  listClassName={compactLandscape ? 'h-16' : 'h-32'}
                   compact
                 />
               </div>
@@ -360,12 +394,18 @@ export function LobbyScreen({
 
           {/* Right: Invitation Slip + Host Controls */}
           <div
-            className={`flex min-w-0 flex-col ${
-              compactLandscape ? 'col-span-5 gap-3' : 'gap-5 md:col-span-5'
-            }`}
+            className={
+              compactLandscape
+                ? 'col-span-5 flex min-w-0 flex-col gap-3'
+                : 'flex min-w-0 flex-col gap-5 md:col-span-5'
+            }
           >
             {/* LAN Invitation Slip */}
-            <div className="paper-sheet relative rounded-2xl border border-[#c8b89a] p-5">
+            <div
+              className={`paper-sheet relative min-w-0 rounded-2xl border border-[#c8b89a] ${
+                compactLandscape ? 'p-3' : 'p-5'
+              }`}
+            >
               <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#dfd3bc]" />
               <div className="relative">
                 <div className="mb-3 flex items-center justify-between border-b border-[#dfd3bc] pb-2.5">
@@ -448,18 +488,22 @@ export function LobbyScreen({
             </div>
 
             {/* Host Controls Card */}
-            <div className="paper-sheet relative rounded-2xl border border-[#c8b89a] p-5">
+            <div
+              className={`paper-sheet relative min-w-0 rounded-2xl border border-[#c8b89a] ${
+                compactLandscape ? 'p-3' : 'p-5'
+              }`}
+            >
               <div className="pointer-events-none absolute inset-2 rounded-xl border border-[#dfd3bc]" />
               <div className="relative">
                 {isHost ? (
-                  <div className="flex flex-col gap-3">
-                    <h2 className="font-display text-lg font-bold text-[#1f1a14]">
+                  <div className={`flex flex-col ${compactLandscape ? 'gap-1.5' : 'gap-3'}`}>
+                    <h2 className={`font-display font-bold text-[#1f1a14] ${compactLandscape ? 'text-sm' : 'text-lg'}`}>
                       Pengaturan Meja
                     </h2>
 
                     {/* 5-Tier AI Bot Difficulty Selector (sets default + applies to all bots) */}
-                    <div className="paper-inset rounded-xl border border-[#d6c8ad] p-3">
-                      <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#5b4f3d]">
+                    <div className={`paper-inset rounded-xl border border-[#d6c8ad] ${compactLandscape ? 'p-1.5' : 'p-3'}`}>
+                      <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#5b4f3d]">
                         Level Kecerdasan AI Bot
                       </p>
                       <div className="flex flex-wrap gap-1">
@@ -482,7 +526,7 @@ export function LobbyScreen({
                           );
                         })}
                       </div>
-                      <p className="mt-1.5 text-[11px] leading-snug text-[#6a5e4b]">
+                        <p className="mt-1 text-[9px] leading-tight text-[#6a5e4b]">
                         {BOT_DIFFICULTY_META[state.defaultBotDifficulty].description}{' '}
                         <span className="text-[#8a7c65]">
                           (Bisa juga diubah satu per satu di daftar kursi.)
@@ -494,7 +538,9 @@ export function LobbyScreen({
                       type="button"
                       disabled={!canAddBot || busy}
                       onClick={() => void onAddBot()}
-                      className="btn-paper inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-45"
+                      className={`btn-paper inline-flex items-center justify-center gap-2 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-45 ${
+                        compactLandscape ? 'px-2 py-1.5 text-xs' : 'px-4 py-2.5 text-sm'
+                      }`}
                     >
                       <Plus className="h-4 w-4" />
                       <span>Tambah AI Bot</span>
@@ -519,7 +565,9 @@ export function LobbyScreen({
                       type="button"
                       disabled={!canStart || busy}
                       onClick={handleStart}
-                      className="btn-crimson mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-base font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
+                      className={`btn-crimson mt-1 inline-flex items-center justify-center gap-2 rounded-xl font-extrabold disabled:cursor-not-allowed disabled:opacity-45 ${
+                        compactLandscape ? 'px-2 py-2 text-sm' : 'px-5 py-3.5 text-base'
+                      }`}
                     >
                       <Play className="h-4 w-4 fill-current" />
                       <span>Bagi Kartu & Mulai</span>

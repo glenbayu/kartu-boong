@@ -14,23 +14,11 @@ export interface MobileViewportState {
   requestLandscapeFullscreen: () => Promise<void>;
 }
 
-// v2 changes the default to native portrait; don't inherit the old forced-landscape preference.
-const PREF_KEY = 'kartu_boong_auto_landscape_v2';
-
-function readAutoLandscapePref(): boolean {
-  try {
-    return localStorage.getItem(PREF_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
 export function useMobileLandscape(): MobileViewportState {
   const [size, setSize] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
-  const [autoLandscapeEnabled, setAutoLandscapeEnabled] = useState(readAutoLandscapePref);
   const [isFullscreen, setIsFullscreen] = useState(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
@@ -62,19 +50,26 @@ export function useMobileLandscape(): MobileViewportState {
   const isPortraitPhone = isMobileViewport && size.height > size.width;
   const isNativeLandscapePhone = isMobileViewport && size.width >= size.height;
 
-  const isCssRotatedLandscape = isPortraitPhone && autoLandscapeEnabled;
-  const isCompactLandscape = isCssRotatedLandscape || isNativeLandscapePhone;
+  // Never fake landscape by rotating a portrait page with CSS. Use the phone's
+  // actual orientation so the viewport and touch coordinates remain natural.
+  const isCssRotatedLandscape = false;
+  const isCompactLandscape = isNativeLandscapePhone;
 
   const toggleAutoLandscape = useCallback(() => {
-    setAutoLandscapeEnabled((prev) => {
-      const next = !prev;
+    void (async () => {
       try {
-        localStorage.setItem(PREF_KEY, String(next));
+        const rootEl = document.documentElement;
+        if (!document.fullscreenElement && rootEl.requestFullscreen) {
+          await rootEl.requestFullscreen();
+        }
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        };
+        await orientation?.lock?.('landscape');
       } catch {
-        // Ignore storage errors
+        // Some browsers (notably iOS Safari) require the user to rotate manually.
       }
-      return next;
-    });
+    })();
   }, []);
 
   const requestLandscapeFullscreen = useCallback(async () => {
@@ -104,7 +99,7 @@ export function useMobileLandscape(): MobileViewportState {
     isMobileViewport,
     isPortraitPhone,
     isNativeLandscapePhone,
-    autoLandscapeEnabled,
+    autoLandscapeEnabled: false,
     isCssRotatedLandscape,
     isCompactLandscape,
     isFullscreen,

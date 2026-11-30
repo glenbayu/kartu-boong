@@ -82,12 +82,17 @@ export function HandPanel({
           >
             Kartu ({hand.length})
           </span>
+          {canGuess && !cardsHidden && (
+            <span className="text-[10px] font-semibold text-[#d9c991]">
+              Ketuk kartu untuk memilih angka
+            </span>
+          )}
 
           {hand.length > 0 && (
             <button
               type="button"
               onClick={() => setCardsHidden((prev) => !prev)}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-extrabold transition ${
+              className={`inline-flex min-h-9 touch-manipulation cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-extrabold transition ${
                 cardsHidden
                   ? 'border-[#e8c673] bg-[#c89635] text-[#211608] shadow-xs'
                   : 'border-[#4a7d63] bg-[#163b2a] text-[#e8dfc8] hover:border-[#c89635] hover:text-white'

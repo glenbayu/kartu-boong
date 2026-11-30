@@ -83,7 +83,7 @@ export const SUIT_CHOICE_LABELS: Record<SuitChoice, string> = {
 };
 
 export const BOT_NAME_POOL = [
-  'Bot Budi',
+  'Bot Dika',
   'Bot Sari',
   'Bot Raka',
   'Bot Dewi',

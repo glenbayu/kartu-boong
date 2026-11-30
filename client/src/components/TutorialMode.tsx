@@ -74,7 +74,7 @@ const INITIAL_HAND: Card[] = [
 ];
 
 interface TutorialOpponent {
-  id: 'budi' | 'sari' | 'raka';
+  id: 'dika' | 'sari' | 'raka';
   name: string;
   seat: number;
   cards: number;
@@ -84,7 +84,7 @@ interface TutorialOpponent {
 }
 
 const INITIAL_OPPONENTS: TutorialOpponent[] = [
-  { id: 'budi', name: 'Bot Budi', seat: 2, cards: 6, score: 0, side: 'left', coord: { x: 12, y: 46 } },
+  { id: 'dika', name: 'Bot Dika', seat: 2, cards: 6, score: 0, side: 'left', coord: { x: 12, y: 46 } },
   { id: 'sari', name: 'Bot Sari', seat: 3, cards: 6, score: 0, side: 'top', coord: { x: 50, y: 12 } },
   { id: 'raka', name: 'Bot Raka', seat: 4, cards: 5, score: 0, side: 'right', coord: { x: 88, y: 46 } },
 ];
@@ -108,7 +108,7 @@ export function TutorialMode({
   const [cardsHidden, setCardsHidden] = useState(false);
 
   // Interactive tutorial form state
-  const [targetId, setTargetId] = useState<'budi' | 'sari' | 'raka' | null>(null);
+  const [targetId, setTargetId] = useState<'dika' | 'sari' | 'raka' | null>(null);
   const [selectedRank, setSelectedRank] = useState<Rank | null>(null);
   const [selectedSuit, setSelectedSuit] = useState<Suit | null>(null);
   const [hintFeedback, setHintFeedback] = useState<string | null>(null);
@@ -169,7 +169,7 @@ export function TutorialMode({
     if (stepDone) return;
     const opposite: HompimpaChoice = choice === 'putih' ? 'hitam' : 'putih';
     setHompimpaResult(
-      `Kamu, Bot Budi, & Bot Sari memilih ${HOMPIMPA_LABELS[choice]} (3) vs Bot Raka ${HOMPIMPA_LABELS[opposite]} (1). Minoritas (Bot Raka) gugur! Setelah 1 ronde lagi tersisa 2 pemain → lanjut Suit!`
+      `Kamu, Bot Dika, & Bot Sari memilih ${HOMPIMPA_LABELS[choice]} (3) vs Bot Raka ${HOMPIMPA_LABELS[opposite]} (1). Minoritas (Bot Raka) gugur! Setelah 1 ronde lagi tersisa 2 pemain → lanjut Suit!`
     );
     setStepDone(true);
   };
@@ -178,7 +178,7 @@ export function TutorialMode({
     if (stepDone) return;
     const botChoice = SUIT_WIN_COUNTER[choice];
     setSuitResult(
-      `Kamu (${SUIT_CHOICE_LABELS[choice]}) mengalahkan Bot Budi (${SUIT_CHOICE_LABELS[botChoice]})! Kamu menjadi pemain pertama yang menebak.`
+      `Kamu (${SUIT_CHOICE_LABELS[choice]}) mengalahkan Bot Dika (${SUIT_CHOICE_LABELS[botChoice]})! Kamu menjadi pemain pertama yang menebak.`
     );
     setStepDone(true);
   };
@@ -196,14 +196,14 @@ export function TutorialMode({
     if (!targetId || !selectedRank || !selectedSuit) return;
 
     if (step === 'guess_hit') {
-      if (targetId !== 'budi' || selectedRank !== '7' || selectedSuit !== 'hearts') {
+      if (targetId !== 'dika' || selectedRank !== '7' || selectedSuit !== 'hearts') {
         setHintFeedback(
-          'Ikuti panduan dulu ya: pilih target Bot Budi, angka 7, simbol Hati ♥.'
+          'Ikuti panduan dulu ya: pilih target Bot Dika, angka 7, simbol Hati ♥.'
         );
         return;
       }
       setHintFeedback(null);
-      const from = opponents.find((o) => o.id === 'budi')!.coord;
+      const from = opponents.find((o) => o.id === 'dika')!.coord;
       setFlyingCard({
         id: `hit-${Date.now()}`,
         rank: '7',
@@ -218,11 +218,11 @@ export function TutorialMode({
         return next.sort((a, b) => RANK_META[a.rank].order - RANK_META[b.rank].order);
       });
       setOpponents((prev) =>
-        prev.map((o) => (o.id === 'budi' ? { ...o, cards: o.cards - 1 } : o))
+        prev.map((o) => (o.id === 'dika' ? { ...o, cards: o.cards - 1 } : o))
       );
       setVisualGuess({
         id: `vg-${Date.now()}`,
-        targetName: 'Bot Budi',
+        targetName: 'Bot Dika',
         rank: '7',
         suit: 'hearts',
         hit: true,
@@ -296,9 +296,9 @@ export function TutorialMode({
     : [];
   const isGuessStep =
     step === 'guess_hit' || step === 'guess_quartet' || step === 'guess_miss';
-  const expectedTargetId: 'budi' | 'sari' | 'raka' | null =
+  const expectedTargetId: 'dika' | 'sari' | 'raka' | null =
     step === 'guess_hit'
-      ? 'budi'
+      ? 'dika'
       : step === 'guess_quartet'
         ? 'sari'
         : step === 'guess_miss'
@@ -322,12 +322,12 @@ export function TutorialMode({
     suit: {
       badge: 'Langkah 3/6 • Babak Final Suit',
       title: 'Tersisa 2 Pemain → Lanjut Suit!',
-      body: 'Saat tinggal 2 peserta (Kamu vs Bot Budi), pemenangnya ditentukan lewat Suit (Batu kalahkan Gunting, Gunting kalahkan Kertas, Kertas kalahkan Batu). Pilih jagoanmu!',
+      body: 'Saat tinggal 2 peserta (Kamu vs Bot Dika), pemenangnya ditentukan lewat Suit (Batu kalahkan Gunting, Gunting kalahkan Kertas, Kertas kalahkan Batu). Pilih jagoanmu!',
     },
     guess_hit: {
       badge: 'Langkah 4/6 • Tebakan Benar & Streak',
       title: 'Coba Tebak Kartu Lawan!',
-      body: 'Kamu hanya boleh menebak angka yang ada di tanganmu, dan simbol yang BELUM kamu pegang. Coba tebak ke Bot Budi → angka 7 → simbol Hati ♥!',
+      body: 'Kamu hanya boleh menebak angka yang ada di tanganmu, dan simbol yang BELUM kamu pegang. Coba tebak ke Bot Dika → angka 7 → simbol Hati ♥!',
     },
     guess_quartet: {
       badge: 'Langkah 5/6 • Cetak Kwartet (+1 Poin)',
@@ -457,7 +457,7 @@ export function TutorialMode({
                 const isSelectable = isGuessStep && !stepDone;
                 const isSelected = isSelectable && targetId === opp.id;
                 const isSuggested = isSelectable && expectedTargetId === opp.id && !targetId;
-                const isTurnAfterMiss = step === 'guess_miss' && stepDone && opp.id === 'budi';
+                const isTurnAfterMiss = step === 'guess_miss' && stepDone && opp.id === 'dika';
 
                 return (
                   <button
@@ -834,7 +834,7 @@ export function TutorialMode({
                             ? 'Mantap! Tebakan benar membuat 7 Hati ♥ pindah ke tanganmu dan giliranmu tetap berlanjut (Streak)!'
                             : step === 'guess_quartet'
                               ? 'Keren! Keempat kartu As langsung turun jadi 1 Kwartet (+1 poin) dan skor kamu naik jadi 1!'
-                              : 'Tepat! Karena Bot Raka tidak punya King Waru ♠, giliran berpindah searah jarum jam ke Bot Budi (pemain berkartu 0 otomatis dilewati).'}
+                              : 'Tepat! Karena Bot Raka tidak punya King Waru ♠, giliran berpindah searah jarum jam ke Bot Dika (pemain berkartu 0 otomatis dilewati).'}
                         </p>
                         <div className="mt-2.5 flex justify-end">
                           <button
