@@ -1,4 +1,8 @@
-import { formatCardLabel, TOTAL_SETS } from '../../../shared/constants.js';
+import {
+  formatCardLabel,
+  MAX_GUESS_LOG_ENTRIES,
+  TOTAL_SETS,
+} from '../../../shared/constants.js';
 import type {
   ActionLogEntry,
   Card,
@@ -42,6 +46,38 @@ function clonePlayers(players: readonly ServerPlayer[]): ServerPlayer[] {
   }));
 }
 
+/**
+ * Keeps only the newest MAX_GUESS_LOG_ENTRIES guess/event entries (hit/miss).
+ * Non-guess entries (game start, hompimpa, quartet, skipped turns, finish)
+ * are preserved so the table notes stay readable.
+ */
+export function pruneGuessLog(entries: readonly ActionLogEntry[]): ActionLogEntry[] {
+  let guessCount = 0;
+  const keep = new Array<boolean>(entries.length).fill(true);
+
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const { type } = entries[i];
+    if (
+      type !== 'guess_hit' &&
+      type !== 'guess_miss' &&
+      type !== 'event_hit' &&
+      type !== 'event_miss'
+    ) {
+      continue;
+    }
+    guessCount++;
+    if (guessCount > MAX_GUESS_LOG_ENTRIES) {
+      keep[i] = false;
+    }
+  }
+
+  if (guessCount <= MAX_GUESS_LOG_ENTRIES) {
+    return [...entries];
+  }
+
+  return entries.filter((_, index) => keep[index]);
+}
+
 export function createInitialLobbyState(
   roomId: string,
   roomCode: string,
@@ -61,6 +97,8 @@ export function createInitialLobbyState(
     winnerIds: [],
     actionLog: [],
     turnNumber: 0,
+    activeEvent: null,
+    lastEventTurn: 0,
   };
 }
 
@@ -212,6 +250,8 @@ export function startGame(
       winnerIds,
       actionLog,
       turnNumber: 0,
+      activeEvent: null,
+      lastEventTurn: 0,
     };
   }
 
@@ -229,6 +269,8 @@ export function startGame(
     winnerIds: [],
     actionLog,
     turnNumber: 0,
+    activeEvent: null,
+    lastEventTurn: 0,
   };
 }
 
@@ -566,7 +608,7 @@ export function applyGuess(
       streakCount,
       lastGuessResult: result,
       winnerIds,
-      actionLog,
+      actionLog: pruneGuessLog(actionLog),
       turnNumber: state.turnNumber + 1,
     },
   };

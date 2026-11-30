@@ -87,6 +87,9 @@ export type ActionLogType =
   | 'quartet_completed'
   | 'turn_skipped'
   | 'game_finished'
+  | 'event_start'
+  | 'event_hit'
+  | 'event_miss'
   | 'system';
 
 export interface ActionLogEntry {
@@ -115,6 +118,7 @@ export interface ServerPlayer {
   botDifficulty?: BotDifficulty;
   isHost: boolean;
   isConnected: boolean;
+  disconnectedAt: number | null;
   seatIndex: number;
   hand: Card[];
   score: number;
@@ -128,6 +132,7 @@ export interface PublicPlayer {
   botDifficulty?: BotDifficulty;
   isHost: boolean;
   isConnected: boolean;
+  disconnectedAt: number | null;
   seatIndex: number;
   cardCount: number;
   score: number;
@@ -148,6 +153,31 @@ export interface ServerGameState {
   winnerIds: string[];
   actionLog: ActionLogEntry[];
   turnNumber: number;
+  activeEvent: ServerMysteryEvent | null;
+  lastEventTurn: number;
+}
+
+/**
+ * Server-side shape of a "Kartu Misterius" event. `suit` and `donorId`
+ * must never be sent to clients before the player answers.
+ */
+export interface ServerMysteryEvent {
+  id: string;
+  eventPlayerId: string;
+  donorId: string;
+  rank: Rank;
+  suit: Suit;
+  expiresAt: number;
+  timeoutMs: number;
+}
+
+/** Safe event payload: only the rank and timing are public. */
+export interface ClientMysteryEvent {
+  id: string;
+  eventPlayerId: string;
+  rank: Rank;
+  expiresAt: number;
+  timeoutMs: number;
 }
 
 export interface ServerUrlsInfo {
@@ -191,6 +221,9 @@ export interface ClientGameState {
   winnerIds: string[];
   actionLog: ActionLogEntry[];
   turnNumber: number;
+  activeEvent: ClientMysteryEvent | null;
+  /** Waktu server saat state ini dibuat — dipakai untuk hitung mundur event. */
+  serverNow: number;
   serverUrls: ServerUrlsInfo;
 }
 
@@ -232,6 +265,10 @@ export interface ClientToServerEvents {
     cb: (res: AckResponse<{ session: SessionCredentials; state: ClientGameState }>) => void
   ) => void;
   'room:leave': (cb: (res: AckResponse) => void) => void;
+  'room:kick_offline': (
+    payload: { playerId: string },
+    cb: (res: AckResponse) => void
+  ) => void;
   'lobby:add_bot': (
     payloadOrCb:
       | { difficulty?: BotDifficulty }
@@ -251,6 +288,10 @@ export interface ClientToServerEvents {
   'game:guess': (
     payload: GuessAction,
     cb: (res: AckResponse<{ result: GuessResult }>) => void
+  ) => void;
+  'game:event_answer': (
+    payload: { suit: Suit },
+    cb: (res: AckResponse) => void
   ) => void;
   'game:play_again': (cb: (res: AckResponse) => void) => void;
   'game:return_lobby': (cb: (res: AckResponse) => void) => void;

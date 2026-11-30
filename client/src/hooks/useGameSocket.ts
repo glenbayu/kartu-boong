@@ -12,6 +12,7 @@ import type {
   ServerToClientEvents,
   ServerUrlsInfo,
   SessionCredentials,
+  Suit,
 } from '@shared/types';
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -74,12 +75,14 @@ export interface UseGameSocketReturn {
   createRoom: (playerName: string, initialBots?: number) => Promise<boolean>;
   joinRoom: (roomCode: string, playerName: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
+  kickOfflinePlayer: (playerId: string) => Promise<boolean>;
   addBot: (difficulty?: BotDifficulty) => Promise<boolean>;
   removeBot: (botId: string) => Promise<boolean>;
   setBotDifficulty: (difficulty: BotDifficulty, botId?: string) => Promise<boolean>;
   startGame: () => Promise<boolean>;
   submitHompimpaChoice: (choice: HompimpaOrSuitChoice) => Promise<boolean>;
   submitGuess: (action: GuessAction) => Promise<GuessResult | null>;
+  submitEventAnswer: (suit: Suit) => Promise<boolean>;
   playAgain: () => Promise<boolean>;
   returnToLobby: () => Promise<boolean>;
   sendChat: (text: string) => Promise<boolean>;
@@ -133,6 +136,7 @@ export function useGameSocket(): UseGameSocketReturn {
           } else {
             saveStoredSession(null);
             setGameState(null);
+            setError(res.error);
           }
         });
       } else {
@@ -274,6 +278,12 @@ export function useGameSocket(): UseGameSocketReturn {
     }
   }, [fetchRooms]);
 
+  const kickOfflinePlayer = useCallback(
+    (playerId: string) =>
+      emitSimpleAck((s, cb) => s.emit('room:kick_offline', { playerId }, cb)),
+    [emitSimpleAck]
+  );
+
   const addBot = useCallback(
     (difficulty?: BotDifficulty) =>
       emitSimpleAck((s, cb) =>
@@ -329,6 +339,12 @@ export function useGameSocket(): UseGameSocketReturn {
     });
   }, []);
 
+  const submitEventAnswer = useCallback(
+    (suit: Suit) =>
+      emitSimpleAck((s, cb) => s.emit('game:event_answer', { suit }, cb)),
+    [emitSimpleAck]
+  );
+
   const playAgain = useCallback(
     () => emitSimpleAck((s, cb) => s.emit('game:play_again', cb)),
     [emitSimpleAck]
@@ -357,12 +373,14 @@ export function useGameSocket(): UseGameSocketReturn {
     createRoom,
     joinRoom,
     leaveRoom,
+    kickOfflinePlayer,
     addBot,
     removeBot,
     setBotDifficulty,
     startGame,
     submitHompimpaChoice,
     submitGuess,
+    submitEventAnswer,
     playAgain,
     returnToLobby,
     sendChat,

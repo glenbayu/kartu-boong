@@ -15,6 +15,7 @@ function makeStartedState() {
     isBot: idx > 0,
     isHost: idx === 0,
     isConnected: true,
+    disconnectedAt: null,
     seatIndex: idx,
     hand: [],
     score: 0,
@@ -90,4 +91,29 @@ describe('State Sanitizer — Anti-Cheat Verification', () => {
     expect(viewSpectator.meId).toBeNull();
     expect(viewSpectator.myHand).toEqual([]);
   });
+
+  it('tidak membocorkan donor atau simbol Kartu Misterius sebelum dijawab', () => {
+    const serverState = makeStartedState();
+    serverState.activeEvent = {
+      id: 'event_test',
+      eventPlayerId: 'p0',
+      donorId: 'p1',
+      rank: 'A',
+      suit: 'hearts',
+      expiresAt: Date.now() + 30_000,
+      timeoutMs: 30_000,
+    };
+
+    const clientState = sanitizeGameStateForPlayer(serverState, 'p0');
+    expect(clientState.activeEvent).toEqual({
+      id: 'event_test',
+      eventPlayerId: 'p0',
+      rank: 'A',
+      expiresAt: expect.any(Number),
+      timeoutMs: 30_000,
+    });
+    expect(JSON.stringify(clientState.activeEvent)).not.toContain('donorId');
+    expect(JSON.stringify(clientState.activeEvent)).not.toContain('hearts');
+  });
+
 });

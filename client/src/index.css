@@ -9,8 +9,16 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    min-height: 100vh;
+    min-height: 100svh;
+    overflow-x: clip;
     background-color: #183d2c;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 0;
   }
 
   h1, h2, .font-display {

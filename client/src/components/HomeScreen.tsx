@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '@shared/constants';
+import { validatePlayerName } from '@shared/playerName';
 import type { RoomSummary, ServerUrlsInfo } from '@shared/types';
 import { readStoredPlayerName } from '../hooks/useGameSocket';
 
@@ -59,8 +60,13 @@ export function HomeScreen({
       setLocalError('Tulis nama pemainmu dulu sebelum duduk di meja.');
       return null;
     }
+    const { name, error } = validatePlayerName(trimmed);
+    if (error) {
+      setLocalError(error);
+      return null;
+    }
     setLocalError(null);
-    return trimmed;
+    return name;
   };
 
   const handleCreateLan = async () => {
@@ -232,7 +238,7 @@ export function HomeScreen({
                   setPlayerName(e.target.value);
                   if (localError) setLocalError(null);
                 }}
-                placeholder="Misalnya: Bayu, Rina, atau Andi"
+                placeholder="Misalnya: Rina, Andi, atau Sari"
                 className="w-full rounded-xl border-2 border-[#cbbba0] bg-[#fffdf7] px-4 py-3 text-base font-semibold text-[#1f1a14] placeholder-[#9e907a] outline-none transition focus:border-[#1f533b] focus:bg-white"
               />
               {localError && (

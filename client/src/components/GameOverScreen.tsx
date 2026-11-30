@@ -1,6 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Bot, Crown, LogOut, RotateCcw, User, Users } from 'lucide-react';
 import type { ClientGameState } from '@shared/types';
+import {
+  formatOfflineKickCountdown,
+  offlineKickSecondsRemaining,
+  useOfflineKickClock,
+} from '../hooks/useOfflineKickClock';
 
 interface GameOverScreenProps {
   state: ClientGameState;
@@ -9,6 +14,7 @@ interface GameOverScreenProps {
   onPlayAgain: () => Promise<boolean>;
   onReturnToLobby: () => Promise<boolean>;
   onLeaveRoom: () => Promise<void>;
+  onKickOfflinePlayer: (playerId: string) => Promise<boolean>;
 }
 
 export function GameOverScreen({
@@ -18,11 +24,13 @@ export function GameOverScreen({
   onPlayAgain,
   onReturnToLobby,
   onLeaveRoom,
+  onKickOfflinePlayer,
 }: GameOverScreenProps) {
   const [busy, setBusy] = useState(false);
 
   const me = state.players.find((p) => p.id === state.meId);
   const isHost = Boolean(me?.isHost);
+  const clockNow = useOfflineKickClock(state.players);
   const isTie = state.winnerIds.length > 1;
   const winners = state.players.filter((p) => state.winnerIds.includes(p.id));
   const topScore = winners[0]?.score ?? 0;
@@ -41,6 +49,19 @@ export function GameOverScreen({
   const handleReturnLobby = async () => {
     setBusy(true);
     await onReturnToLobby();
+    setBusy(false);
+  };
+
+  const handleKickOfflinePlayer = async (playerId: string, playerName: string) => {
+    if (
+      !window.confirm(
+        `Kick ${playerName} dari room karena sudah offline lebih dari 1 menit?`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    await onKickOfflinePlayer(playerId);
     setBusy(false);
   };
 
@@ -189,6 +210,35 @@ export function GameOverScreen({
                               <Crown className="h-3 w-3" />
                               Juara
                             </span>
+                          )}
+                          {isHost && !player.isBot && !player.isConnected && (
+                            <button
+                              type="button"
+                              disabled={
+                                busy ||
+                                offlineKickSecondsRemaining(
+                                  player.disconnectedAt,
+                                  clockNow
+                                ) > 0
+                              }
+                              onClick={() =>
+                                void handleKickOfflinePlayer(player.id, player.name)
+                              }
+                              className="rounded border border-[#b52b27]/35 px-1.5 py-0.5 text-[9px] font-extrabold text-[#9b221e] hover:bg-[#faecea] disabled:cursor-wait disabled:opacity-40"
+                              title="Kick pemain yang offline lebih dari 1 menit"
+                            >
+                              {offlineKickSecondsRemaining(
+                                player.disconnectedAt,
+                                clockNow
+                              ) > 0
+                                ? formatOfflineKickCountdown(
+                                    offlineKickSecondsRemaining(
+                                      player.disconnectedAt,
+                                      clockNow
+                                    )
+                                  )
+                                : 'Kick'}
+                            </button>
                           )}
                         </div>
 

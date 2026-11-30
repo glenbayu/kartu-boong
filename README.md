@@ -1,10 +1,10 @@
 # Kartu Boong
 
-Web app game kartu kwartet **Kartu Boong** (4–7 pemain, 52 kartu remi standar tanpa Joker) dengan dukungan **LAN Multiplayer** (satu jaringan Wi-Fi/lokal yang sama) dan mode **1 Player vs AI Bot**.
+Web app game kartu kwartet **Kartu Boong** (3–7 pemain, 52 kartu remi standar tanpa Joker) dengan dukungan **LAN Multiplayer** (satu jaringan Wi-Fi/lokal yang sama) dan mode **1 Player vs AI Bot**.
 
 ## Fitur Utama
 
-- **52 Kartu Remi Standar**: Dibagi rata ke 4–7 pemain (selisih maksimal 1 kartu). Kwartet lengkap saat pembagian langsung dihitung +1 poin.
+- **52 Kartu Remi Standar**: Dibagi rata ke 3–7 pemain (selisih maksimal 1 kartu). Kwartet lengkap saat pembagian langsung dihitung +1 poin.
 - **Fase Hompimpa & Suit Interaktif**: Eliminasi minoritas (Putih / Hitam) hingga tersisa 2 pemain, lalu penentuan pemain pertama dengan Suit (Batu / Gunting / Kertas).
 - **Server-Authoritative & Anti-Cheat**: Semua validasi aturan berjalan di server; setiap client hanya menerima kartu miliknya sendiri dan data publik pemain lain.
 - **AI Bot Adil**: Bot hanya memanfaatkan informasi publik dari riwayat tebakan dan perpindahan kartu dengan jeda natural ~1–1,5 detik per aksi.

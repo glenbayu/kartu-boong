@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANKS, SUITS, TOTAL_CARDS, TOTAL_SETS } from '../shared/constants.js';
+import { MAX_GUESS_LOG_ENTRIES, RANKS, SUITS, TOTAL_CARDS, TOTAL_SETS } from '../shared/constants.js';
 import type { Card, Rank, ServerGameState, ServerPlayer } from '../shared/types.js';
 import { createStandardDeck } from '../server/src/engine/deck.js';
 import {
@@ -18,6 +18,7 @@ function makePlayers(count: number): ServerPlayer[] {
     isBot: idx > 0,
     isHost: idx === 0,
     isConnected: true,
+    disconnectedAt: null,
     seatIndex: idx,
     hand: [],
     score: 0,
@@ -78,6 +79,7 @@ function makeNoQuartetDeck(): Card[] {
 
 describe('Game Engine — Pembagian 52 Kartu', () => {
   it.each([
+    { count: 3, expected: [18, 17, 17] },
     { count: 4, expected: [13, 13, 13, 13] },
     { count: 5, expected: [11, 11, 10, 10, 10] },
     { count: 6, expected: [9, 9, 9, 9, 8, 8] },
@@ -105,8 +107,9 @@ describe('Game Engine — Pembagian 52 Kartu', () => {
     }
   );
 
-  it('menolak memulai permainan dengan kurang dari 4 atau lebih dari 7 pemain', () => {
-    expect(() => startGame(makeLobby(3))).toThrow(GameRuleError);
+  it('menerima minimal 3 pemain dan menolak kurang dari 3 atau lebih dari 7', () => {
+    expect(startGame(makeLobby(3)).phase).toBe('hompimpa');
+    expect(() => startGame(makeLobby(2))).toThrow(GameRuleError);
     expect(() => startGame(makeLobby(8))).toThrow(GameRuleError);
   });
 
@@ -423,6 +426,66 @@ describe('Game Engine — Streak Benar, Salah Pindah Giliran, Kwartet & Skip 0 K
     // p0 kini 0 kartu, p1 juga 0 kartu -> giliran pindah ke p2!
     expect(next.currentTurnPlayerId).toBe('p2');
     expect(next.phase).toBe('playing');
+  });
+});
+
+describe('Game Engine — Batas Catatan Tebakan (Anti-Tracking)', () => {
+  it(`hanya menyimpan ${MAX_GUESS_LOG_ENTRIES} tebakan terakhir tanpa menghapus catatan non-tebakan`, () => {
+    const ranks: Rank[] = ['A', '2', '3', '4', '5', '6', '7'];
+    const state = makePlayingState(
+      [
+        ranks.map((rank) => card(rank, 'spades')),
+        ranks.map((rank) => card(rank, 'hearts')),
+        [],
+        [],
+      ],
+      { currentTurnIdx: 0 }
+    );
+    state.actionLog = [
+      { id: 'log_start', type: 'game_start', message: 'Permainan dimulai!', timestamp: 1000 },
+    ];
+
+    let current = state;
+    for (const rank of ranks) {
+      current = applyGuess(current, 'p0', {
+        targetPlayerId: 'p1',
+        rank,
+        suit: 'hearts',
+      }).state;
+    }
+
+    const guessEntries = current.actionLog.filter(
+      (entry) => entry.type === 'guess_hit' || entry.type === 'guess_miss'
+    );
+
+    expect(guessEntries).toHaveLength(MAX_GUESS_LOG_ENTRIES);
+    // Hanya 5 tebakan terbaru (angka 3..7) yang tersisa; A dan 2 dibuang.
+    expect(guessEntries.map((entry) => entry.rank)).toEqual(['3', '4', '5', '6', '7']);
+    // Catatan non-tebakan tetap ada agar meja masih bisa dibaca.
+    expect(current.actionLog[0]).toMatchObject({ id: 'log_start', type: 'game_start' });
+  });
+
+  it('tetap menyimpan seluruh tebakan selama jumlahnya belum melewati batas', () => {
+    const state = makePlayingState(
+      [
+        [card('A', 'spades'), card('2', 'spades')],
+        [card('A', 'hearts'), card('2', 'hearts')],
+        [],
+        [],
+      ],
+      { currentTurnIdx: 0 }
+    );
+
+    let current = state;
+    for (const rank of ['A', '2'] as Rank[]) {
+      current = applyGuess(current, 'p0', {
+        targetPlayerId: 'p1',
+        rank,
+        suit: 'hearts',
+      }).state;
+    }
+
+    expect(current.actionLog.filter((e) => e.type === 'guess_hit')).toHaveLength(2);
   });
 });
 

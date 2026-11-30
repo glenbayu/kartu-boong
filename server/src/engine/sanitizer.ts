@@ -40,6 +40,7 @@ export function sanitizeGameStateForPlayer(
         : {}),
       isHost: player.isHost,
       isConnected: player.isConnected,
+      disconnectedAt: player.disconnectedAt,
       seatIndex: player.seatIndex,
       cardCount: player.hand.length,
       score: player.score,
@@ -99,6 +100,16 @@ export function sanitizeGameStateForPlayer(
     winnerIds: [...state.winnerIds],
     actionLog: state.actionLog.map((entry) => ({ ...entry })),
     turnNumber: state.turnNumber,
+    activeEvent: state.activeEvent
+      ? {
+          id: state.activeEvent.id,
+          eventPlayerId: state.activeEvent.eventPlayerId,
+          rank: state.activeEvent.rank,
+          expiresAt: state.activeEvent.expiresAt,
+          timeoutMs: state.activeEvent.timeoutMs,
+        }
+      : null,
+    serverNow: Date.now(),
     serverUrls: {
       local: serverUrls.local,
       lan: [...serverUrls.lan],

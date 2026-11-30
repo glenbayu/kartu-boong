@@ -5,7 +5,12 @@ import {
   BOT_NAME_POOL,
   DEFAULT_BOT_DIFFICULTY,
   MAX_PLAYERS,
+  SUITS,
 } from '../../../shared/constants.js';
+import {
+  isOfflineKickEligible,
+  offlineKickRemainingMs,
+} from '../../../shared/playerPresence.js';
 import type {
   BotActivity,
   BotDifficulty,
@@ -15,11 +20,14 @@ import type {
   HompimpaOrSuitChoice,
   RoomSummary,
   ServerGameState,
+  ServerMysteryEvent,
   ServerPlayer,
   ServerToClientEvents,
   ServerUrlsInfo,
   SessionCredentials,
+  Suit,
 } from '../../../shared/types.js';
+import { validatePlayerName } from '../../../shared/playerName.js';
 import {
   chooseBotHompimpa,
   pickBotThoughtMessage,
@@ -33,6 +41,10 @@ import {
   submitHompimpaChoice,
 } from '../engine/gameEngine.js';
 import { sanitizeGameStateForPlayer } from '../engine/sanitizer.js';
+import {
+  maybeCreateMysteryEvent,
+  resolveMysteryEvent,
+} from '../engine/mysteryEvent.js';
 
 type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -49,6 +61,7 @@ interface RoomRecord {
   sessions: Map<string, SessionRecord>; // sessionToken -> SessionRecord
   playerTokens: Map<string, string>; // playerId -> sessionToken
   botTimers: Set<NodeJS.Timeout>;
+  eventTimer: NodeJS.Timeout | null;
   botActivity: BotActivity | null;
   defaultBotDifficulty: BotDifficulty;
   chatMessages: ChatMessage[];
@@ -80,10 +93,7 @@ function generateToken(): string {
   return crypto.randomBytes(24).toString('hex');
 }
 
-function sanitizePlayerName(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+/g, ' ');
-  return trimmed.slice(0, 24);
-}
+
 
 export class RoomManager {
   private rooms = new Map<string, RoomRecord>();
@@ -107,9 +117,9 @@ export class RoomManager {
 
     socket.on('room:create', (payload, cb) => {
       try {
-        const name = sanitizePlayerName(payload?.playerName ?? '');
-        if (!name) {
-          cb({ ok: false, error: 'Nama pemain wajib diisi.' });
+        const { name, error: nameError } = validatePlayerName(payload?.playerName ?? '');
+        if (nameError) {
+          cb({ ok: false, error: nameError });
           return;
         }
 
@@ -127,6 +137,7 @@ export class RoomManager {
           isBot: false,
           isHost: true,
           isConnected: true,
+          disconnectedAt: null,
           seatIndex: 0,
           hand: [],
           score: 0,
@@ -141,6 +152,7 @@ export class RoomManager {
           sessions: new Map([[sessionToken, { playerId, socketId: socket.id }]]),
           playerTokens: new Map([[playerId, sessionToken]]),
           botTimers: new Set(),
+          eventTimer: null,
           botActivity: null,
           defaultBotDifficulty: DEFAULT_BOT_DIFFICULTY,
           chatMessages: [],
@@ -188,11 +200,11 @@ export class RoomManager {
 
     socket.on('room:join', (payload, cb) => {
       try {
-        const name = sanitizePlayerName(payload?.playerName ?? '');
+        const { name, error: nameError } = validatePlayerName(payload?.playerName ?? '');
         const code = (payload?.roomCode ?? '').trim().toUpperCase();
 
-        if (!name) {
-          cb({ ok: false, error: 'Nama pemain wajib diisi.' });
+        if (nameError) {
+          cb({ ok: false, error: nameError });
           return;
         }
         if (!code) {
@@ -231,6 +243,7 @@ export class RoomManager {
           isBot: false,
           isHost: false,
           isConnected: true,
+          disconnectedAt: null,
           seatIndex: room.state.players.length,
           hand: [],
           score: 0,
@@ -306,6 +319,14 @@ export class RoomManager {
 
         sessionRecord.socketId = socket.id;
         player.isConnected = true;
+        player.disconnectedAt = null;
+        if (
+          !room.state.players.some(
+            (candidate) => candidate.isHost && !candidate.isBot && candidate.isConnected
+          )
+        ) {
+          player.isHost = true;
+        }
         room.lastActivityAt = Date.now();
         this.socketContext.set(socket.id, { roomId: room.id, playerId: player.id });
         socket.join(this.socketRoomName(room.id));
@@ -336,6 +357,44 @@ export class RoomManager {
     socket.on('room:leave', (cb) => {
       try {
         this.detachSocketFromCurrentRoom(socket, true);
+        cb({ ok: true });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
+    socket.on('room:kick_offline', (payload, cb) => {
+      try {
+        const { room, player: host } = this.requireRoomAndPlayer(socket);
+        this.requireHost(host);
+
+        const target = room.state.players.find((p) => p.id === payload?.playerId);
+        if (!target || target.isBot) {
+          cb({ ok: false, error: 'Pemain yang ingin di-kick tidak ditemukan.' });
+          return;
+        }
+        if (target.id === host.id) {
+          cb({ ok: false, error: 'Host tidak bisa meng-kick dirinya sendiri.' });
+          return;
+        }
+        if (target.isConnected) {
+          cb({ ok: false, error: 'Pemain tersebut sedang online.' });
+          return;
+        }
+
+        const now = Date.now();
+        if (!isOfflineKickEligible(target.isConnected, target.disconnectedAt, now)) {
+          const remainingSeconds = Math.ceil(
+            offlineKickRemainingMs(target.disconnectedAt, now) / 1000
+          );
+          cb({
+            ok: false,
+            error: `Pemain baru offline. Host bisa meng-kick setelah ${remainingSeconds} detik lagi.`,
+          });
+          return;
+        }
+
+        this.kickOfflinePlayer(room, target);
         cb({ ok: true });
       } catch (err) {
         cb({ ok: false, error: this.errorMessage(err) });
@@ -457,6 +516,7 @@ export class RoomManager {
         }
 
         this.clearBotTimers(room);
+        this.clearEventTimer(room);
         room.state = startGame(room.state);
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
@@ -496,18 +556,29 @@ export class RoomManager {
     socket.on('game:guess', (payload, cb) => {
       try {
         const { room, player } = this.requireRoomAndPlayer(socket);
+        if (room.state.activeEvent) {
+          cb({
+            ok: false,
+            error: 'Selesaikan Kartu Misterius dulu sebelum menebak.',
+          });
+          return;
+        }
         const action: GuessAction = {
           targetPlayerId: payload?.targetPlayerId,
           rank: payload?.rank,
           suit: payload?.suit,
         };
+        const previousTurnPlayerId = room.state.currentTurnPlayerId;
         const { state, result } = applyGuess(room.state, player.id, action);
         room.state = state;
+        room.state = this.tryCreateMysteryEvent(room, previousTurnPlayerId);
         room.lastActivityAt = Date.now();
         this.clearBotTimers(room);
         this.broadcastRoomState(room);
         if (room.state.phase === 'finished') {
           this.broadcastRoomList();
+        } else if (room.state.activeEvent) {
+          this.armMysteryEvent(room);
         } else {
           this.scheduleBotActions(
             room,
@@ -515,6 +586,31 @@ export class RoomManager {
           );
         }
         cb({ ok: true, result });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
+    socket.on('game:event_answer', (payload, cb) => {
+      try {
+        const { room, player } = this.requireRoomAndPlayer(socket);
+        const event = room.state.activeEvent;
+        if (!event) {
+          cb({ ok: false, error: 'Tidak ada Kartu Misterius yang aktif.' });
+          return;
+        }
+        if (event.eventPlayerId !== player.id) {
+          cb({ ok: false, error: 'Kartu Misterius ini bukan untukmu.' });
+          return;
+        }
+        const suit = payload?.suit;
+        if (!suit || !SUITS.includes(suit)) {
+          cb({ ok: false, error: 'Simbol yang dipilih tidak valid.' });
+          return;
+        }
+
+        this.resolveEvent(room, player.id, suit);
+        cb({ ok: true });
       } catch (err) {
         cb({ ok: false, error: this.errorMessage(err) });
       }
@@ -530,6 +626,7 @@ export class RoomManager {
         }
 
         this.clearBotTimers(room);
+        this.clearEventTimer(room);
         room.state = startGame(room.state);
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
@@ -551,6 +648,7 @@ export class RoomManager {
         }
 
         this.clearBotTimers(room);
+        this.clearEventTimer(room);
         room.state = {
           ...room.state,
           phase: 'lobby',
@@ -569,6 +667,8 @@ export class RoomManager {
           winnerIds: [],
           actionLog: [],
           turnNumber: 0,
+          activeEvent: null,
+          lastEventTurn: 0,
         };
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
@@ -641,6 +741,8 @@ export class RoomManager {
   }
 
   private scheduleBotActions(room: RoomRecord, extraDelayMs = 0): void {
+    // Saat Kartu Misterius aktif, meja ditahan sampai event selesai.
+    if (room.state.activeEvent) return;
     this.clearBotTimers(room);
 
     if (room.state.phase === 'hompimpa' && room.state.hompimpa) {
@@ -783,13 +885,17 @@ export class RoomManager {
               if (!isTurnStillValid()) return;
               try {
                 room.botActivity = null;
+                const previousTurnPlayerId = room.state.currentTurnPlayerId;
                 const { state } = applyGuess(room.state, current.id, planned.action);
                 room.state = state;
+                room.state = this.tryCreateMysteryEvent(room, previousTurnPlayerId);
                 room.lastActivityAt = Date.now();
                 this.broadcastRoomState(room);
 
                 if (room.state.phase === 'finished') {
                   this.broadcastRoomList();
+                } else if (room.state.activeEvent) {
+                  this.armMysteryEvent(room);
                 } else {
                   this.scheduleBotActions(
                     room,
@@ -806,6 +912,98 @@ export class RoomManager {
           });
         });
       });
+    }
+  }
+
+  private tryCreateMysteryEvent(
+    room: RoomRecord,
+    previousTurnPlayerId: string | null
+  ): ServerGameState {
+    if (room.state.phase !== 'playing' || room.state.activeEvent) {
+      return room.state;
+    }
+    // Event hanya diundi saat giliran benar-benar berpindah pemain.
+    if (room.state.currentTurnPlayerId === previousTurnPlayerId) {
+      return room.state;
+    }
+    return maybeCreateMysteryEvent(room.state);
+  }
+
+  private armMysteryEvent(room: RoomRecord): void {
+    this.clearEventTimer(room);
+    const event = room.state.activeEvent;
+    if (!event) return;
+
+    const eventPlayer = room.state.players.find((p) => p.id === event.eventPlayerId);
+    if (!eventPlayer) {
+      this.resolveEvent(room, event.eventPlayerId, null);
+      return;
+    }
+
+    const remainingMs = Math.max(0, event.expiresAt - Date.now());
+    room.eventTimer = setTimeout(() => {
+      room.eventTimer = null;
+      if (!this.rooms.has(room.id)) return;
+      if (room.state.activeEvent?.id !== event.id) return;
+      this.resolveEvent(room, event.eventPlayerId, null);
+    }, remainingMs);
+
+    if (eventPlayer.isBot) {
+      this.scheduleTimer(room, randomDelayMs(1200, 2500), () => {
+        if (!this.rooms.has(room.id)) return;
+        if (room.state.activeEvent?.id !== event.id) return;
+        const suit = this.planBotEventSuit(room, eventPlayer, event);
+        this.resolveEvent(room, eventPlayer.id, suit);
+      });
+    } else if (!eventPlayer.isConnected) {
+      // Jangan tahan meja sampai 30 detik hanya karena pemain sedang offline.
+      this.resolveEvent(room, eventPlayer.id, null);
+    }
+  }
+
+  private resolveEvent(room: RoomRecord, playerId: string, suit: Suit | null): void {
+    try {
+      const { state } = resolveMysteryEvent(room.state, playerId, suit);
+      room.state = state;
+      room.lastActivityAt = Date.now();
+      this.clearEventTimer(room);
+      this.clearBotTimers(room);
+      this.broadcastRoomState(room);
+
+      if (room.state.phase === 'finished') {
+        this.broadcastRoomList();
+      } else {
+        this.scheduleBotActions(
+          room,
+          randomDelayMs(POST_GUESS_READ_PAUSE_MIN_MS, POST_GUESS_READ_PAUSE_MAX_MS)
+        );
+      }
+    } catch (err) {
+      console.error('[Mystery Event Error]', err);
+    }
+  }
+
+  private planBotEventSuit(
+    room: RoomRecord,
+    bot: ServerPlayer,
+    event: ServerMysteryEvent
+  ): Suit {
+    const difficulty = bot.botDifficulty ?? room.defaultBotDifficulty;
+    const owned = new Set(
+      bot.hand.filter((card) => card.rank === event.rank).map((card) => card.suit)
+    );
+    const candidates = SUITS.filter((suit) => !owned.has(suit));
+    const randomSuit = SUITS[Math.floor(Math.random() * SUITS.length)];
+
+    if (difficulty === 'dongo' || difficulty === 'bego') return randomSuit;
+    if (candidates.length === 0) return randomSuit;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  private clearEventTimer(room: RoomRecord): void {
+    if (room.eventTimer) {
+      clearTimeout(room.eventTimer);
+      room.eventTimer = null;
     }
   }
 
@@ -836,7 +1034,98 @@ export class RoomManager {
     const player = room.state.players.find((p) => p.id === ctx.playerId);
     if (player && !player.isBot) {
       player.isConnected = false;
+      player.disconnectedAt ??= Date.now();
+      this.transferHostAfterDisconnect(room, player);
+      if (room.state.activeEvent?.eventPlayerId === player.id) {
+        // Pemain event terputus: anggap salah supaya meja tidak menggantung.
+        this.resolveEvent(room, player.id, null);
+        return;
+      }
       this.broadcastRoomState(room);
+    }
+  }
+
+  private transferHostAfterDisconnect(
+    room: RoomRecord,
+    disconnectedPlayer: ServerPlayer
+  ): void {
+    if (!disconnectedPlayer.isHost) return;
+    disconnectedPlayer.isHost = false;
+    const nextHost = room.state.players.find(
+      (candidate) => !candidate.isBot && candidate.isConnected
+    );
+    if (nextHost) nextHost.isHost = true;
+  }
+
+  private kickOfflinePlayer(room: RoomRecord, target: ServerPlayer): void {
+    const previousPhase = room.state.phase;
+    const wasActiveGame = previousPhase === 'hompimpa' || previousPhase === 'playing';
+
+    // A disconnected event player forfeits immediately; don't leave the room
+    // waiting for the event timer while the host is removing them.
+    if (room.state.activeEvent?.eventPlayerId === target.id) {
+      room.state = resolveMysteryEvent(room.state, target.id, null).state;
+      this.clearEventTimer(room);
+      this.clearBotTimers(room);
+    }
+
+    const token = room.playerTokens.get(target.id);
+    const session = token ? room.sessions.get(token) : undefined;
+    if (session?.socketId) {
+      const targetSocket = this.io.sockets.sockets.get(session.socketId);
+      if (targetSocket) {
+        targetSocket.emit('room:kicked', {
+          reason: 'Host mengeluarkanmu karena terlalu lama offline.',
+        });
+        targetSocket.leave(this.socketRoomName(room.id));
+        targetSocket.disconnect(true);
+      }
+      this.socketContext.delete(session.socketId);
+    }
+    if (token) {
+      room.sessions.delete(token);
+      this.tokenToRoom.delete(token);
+    }
+    room.playerTokens.delete(target.id);
+
+    if (room.state.phase === 'lobby' || room.state.phase === 'finished') {
+      const playerIndex = room.state.players.findIndex((player) => player.id === target.id);
+      if (playerIndex !== -1) {
+        room.state.players.splice(playerIndex, 1);
+        this.reindexSeats(room);
+      }
+    } else {
+      // During a match preserve the seat and its cards: the bot takes over.
+      target.isBot = true;
+      target.botDifficulty = room.defaultBotDifficulty;
+      target.isHost = false;
+      target.isConnected = true;
+      target.disconnectedAt = null;
+      if (!target.name.endsWith(' (Bot)')) {
+        target.name = `${target.name} (Bot)`;
+      }
+    }
+
+    const actionTimestamp = Date.now();
+    room.state.actionLog.push({
+      id: generateId('log'),
+      type: 'system',
+      actorId: target.id,
+      message:
+        wasActiveGame && room.state.phase !== 'finished'
+          ? `Host meng-kick ${target.name} karena terlalu lama offline. Kursinya diambil alih bot.`
+          : `Host meng-kick ${target.name} karena terlalu lama offline.`,
+      timestamp: actionTimestamp,
+    });
+
+    room.lastActivityAt = actionTimestamp;
+    this.broadcastRoomState(room);
+    this.broadcastRoomList();
+
+    if (room.state.phase === 'hompimpa' || room.state.phase === 'playing') {
+      if (!room.state.activeEvent) {
+        this.scheduleBotActions(room);
+      }
     }
   }
 
@@ -859,7 +1148,11 @@ export class RoomManager {
         }
       }
       const p = room.state.players.find((pl) => pl.id === ctx.playerId);
-      if (p) p.isConnected = false;
+      if (p) {
+        p.isConnected = false;
+        p.disconnectedAt ??= Date.now();
+        this.transferHostAfterDisconnect(room, p);
+      }
       this.broadcastRoomState(room);
       return;
     }
@@ -883,6 +1176,7 @@ export class RoomManager {
       leavingPlayer.isBot = true;
       leavingPlayer.isHost = false;
       leavingPlayer.isConnected = true;
+      leavingPlayer.disconnectedAt = null;
       if (!leavingPlayer.name.endsWith(' (Bot)')) {
         leavingPlayer.name = `${leavingPlayer.name} (Bot)`;
       }
@@ -916,12 +1210,17 @@ export class RoomManager {
     this.broadcastRoomList();
 
     if (room.state.phase === 'hompimpa' || room.state.phase === 'playing') {
-      this.scheduleBotActions(room);
+      if (room.state.activeEvent) {
+        this.armMysteryEvent(room);
+      } else {
+        this.scheduleBotActions(room);
+      }
     }
   }
 
   private destroyRoom(room: RoomRecord): void {
     this.clearBotTimers(room);
+    this.clearEventTimer(room);
     for (const token of room.sessions.keys()) {
       this.tokenToRoom.delete(token);
     }
@@ -948,6 +1247,7 @@ export class RoomManager {
       botDifficulty: difficulty,
       isHost: false,
       isConnected: true,
+      disconnectedAt: null,
       seatIndex: room.state.players.length,
       hand: [],
       score: 0,

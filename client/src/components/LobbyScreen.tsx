@@ -20,6 +20,11 @@ import {
 } from '@shared/constants';
 import type { BotDifficulty, ClientGameState } from '@shared/types';
 import { ChatPanel } from './ChatPanel';
+import {
+  formatOfflineKickCountdown,
+  offlineKickSecondsRemaining,
+  useOfflineKickClock,
+} from '../hooks/useOfflineKickClock';
 
 interface LobbyScreenProps {
   state: ClientGameState;
@@ -27,6 +32,7 @@ interface LobbyScreenProps {
   mobileControls?: ReactNode;
   onAddBot: (difficulty?: BotDifficulty) => Promise<boolean>;
   onRemoveBot: (botId: string) => Promise<boolean>;
+  onKickOfflinePlayer: (playerId: string) => Promise<boolean>;
   onSetBotDifficulty: (difficulty: BotDifficulty, botId?: string) => Promise<boolean>;
   onStartGame: () => Promise<boolean>;
   onLeaveRoom: () => Promise<void>;
@@ -65,6 +71,7 @@ export function LobbyScreen({
   mobileControls,
   onAddBot,
   onRemoveBot,
+  onKickOfflinePlayer,
   onSetBotDifficulty,
   onStartGame,
   onLeaveRoom,
@@ -75,6 +82,7 @@ export function LobbyScreen({
 
   const me = state.players.find((p) => p.id === state.meId);
   const isHost = Boolean(me?.isHost);
+  const clockNow = useOfflineKickClock(state.players);
   const canStart =
     state.players.length >= MIN_PLAYERS && state.players.length <= MAX_PLAYERS;
   const canAddBot = state.players.length < MAX_PLAYERS;
@@ -100,6 +108,19 @@ export function LobbyScreen({
   const handleStart = async () => {
     setBusy(true);
     await onStartGame();
+    setBusy(false);
+  };
+
+  const handleKickOfflinePlayer = async (playerId: string, playerName: string) => {
+    if (
+      !window.confirm(
+        `Kick ${playerName} dari room karena sudah offline lebih dari 1 menit?`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    await onKickOfflinePlayer(playerId);
     setBusy(false);
   };
 
@@ -231,7 +252,16 @@ export function LobbyScreen({
                               ].description
                             : player.isConnected
                               ? 'Terhubung'
-                              : 'Terputus (menunggu masuk lagi)'}
+                              : `Offline · kick tersedia ${
+                                  player.disconnectedAt === null
+                                    ? 'setelah 1:00'
+                                    : formatOfflineKickCountdown(
+                                        offlineKickSecondsRemaining(
+                                          player.disconnectedAt,
+                                          clockNow
+                                        )
+                                      )
+                                }`}
                         </p>
                       </div>
                     </div>
@@ -266,6 +296,35 @@ export function LobbyScreen({
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
+                    )}
+                    {isHost && !player.isBot && !player.isConnected && (
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          offlineKickSecondsRemaining(
+                            player.disconnectedAt,
+                            clockNow
+                          ) > 0
+                        }
+                        onClick={() =>
+                          void handleKickOfflinePlayer(player.id, player.name)
+                        }
+                        className="ml-2 shrink-0 rounded-lg border border-[#b52b27]/40 px-2 py-1 text-[10px] font-extrabold text-[#9b221e] transition hover:bg-[#faecea] disabled:cursor-wait disabled:opacity-45"
+                        title={`Kick tersedia setelah offline selama 1 menit`}
+                      >
+                        {offlineKickSecondsRemaining(
+                          player.disconnectedAt,
+                          clockNow
+                        ) > 0
+                          ? formatOfflineKickCountdown(
+                              offlineKickSecondsRemaining(
+                                player.disconnectedAt,
+                                clockNow
+                              )
+                            )
+                          : 'Kick'}
+                      </button>
                     )}
                   </div>
                 ))}

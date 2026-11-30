@@ -44,9 +44,23 @@ async function bootstrap(): Promise<void> {
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(
     httpServer,
     {
-      cors: {
-        origin: true,
-        methods: ['GET', 'POST'],
+      // The client is served from this same host. Do not grant arbitrary
+      // websites permission to use the Socket.IO polling transport.
+      allowRequest: (request, callback) => {
+        const origin = request.headers.origin;
+        if (!origin) {
+          // Native/non-browser clients do not send Origin; room/session
+          // authorization is still enforced by RoomManager.
+          callback(null, true);
+          return;
+        }
+
+        try {
+          const originHost = new URL(origin).host;
+          callback(null, originHost === request.headers.host);
+        } catch {
+          callback(null, false);
+        }
       },
     }
   );

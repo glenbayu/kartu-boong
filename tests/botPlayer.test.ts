@@ -33,6 +33,7 @@ function makeBotLobby(count: number) {
     isBot: true,
     isHost: idx === 0,
     isConnected: true,
+    disconnectedAt: null,
     seatIndex: idx,
     hand: [],
     score: 0,

@@ -14,12 +14,14 @@ import {
   X,
 } from 'lucide-react';
 import { SUITS, TOTAL_SETS } from '@shared/constants';
+import { isPlayerNameBanned } from '@shared/playerName';
 import type { GuessAction, Rank, Suit } from '@shared/types';
 import { CardTableArena } from './components/CardTableArena';
 import { GameOverScreen } from './components/GameOverScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { MobileLandscapeStage } from './components/MobileLandscapeStage';
+import { MysteryEventModal } from './components/MysteryEventModal';
 import { ScoreboardAndLog } from './components/ScoreboardAndLog';
 import { TutorialMode } from './components/TutorialMode';
 import { readStoredPlayerName, useGameSocket } from './hooks/useGameSocket';
@@ -40,10 +42,12 @@ export default function App() {
     leaveRoom,
     addBot,
     removeBot,
+    kickOfflinePlayer,
     setBotDifficulty,
     startGame,
     submitHompimpaChoice,
     submitGuess,
+    submitEventAnswer,
     playAgain,
     returnToLobby,
     sendChat,
@@ -191,7 +195,8 @@ export default function App() {
           onStartVsBot={() => {
             setTutorialOpen(false);
             const savedName = readStoredPlayerName().trim() || 'Pemain';
-            void createRoom(savedName, 3);
+            // Nama tersimpan bisa saja termasuk yang dilarang — pakai nama netral.
+            void createRoom(isPlayerNameBanned(savedName) ? 'Pemain' : savedName, 3);
           }}
         />
       </>
@@ -221,6 +226,7 @@ export default function App() {
           mobileControls={mobileControls}
           onAddBot={addBot}
           onRemoveBot={removeBot}
+          onKickOfflinePlayer={kickOfflinePlayer}
           onSetBotDifficulty={setBotDifficulty}
           onStartGame={startGame}
           onLeaveRoom={leaveRoom}
@@ -239,6 +245,7 @@ export default function App() {
           onPlayAgain={playAgain}
           onReturnToLobby={returnToLobby}
           onLeaveRoom={leaveRoom}
+          onKickOfflinePlayer={kickOfflinePlayer}
         />
       </>
     );
@@ -414,7 +421,11 @@ export default function App() {
           {/* Desktop Sidebar */}
           {!compact && (
             <aside className="hidden min-w-0 lg:col-span-3 lg:block">
-              <ScoreboardAndLog state={gameState} onSendChat={sendChat} />
+              <ScoreboardAndLog
+                state={gameState}
+                onSendChat={sendChat}
+                onKickOfflinePlayer={kickOfflinePlayer}
+              />
             </aside>
           )}
         </main>
@@ -490,10 +501,19 @@ export default function App() {
               <ScoreboardAndLog
                 state={gameState}
                 onSendChat={sendChat}
+                onKickOfflinePlayer={kickOfflinePlayer}
                 section={mobileSheet}
               />
             </div>
           </div>
+        )}
+
+        {gameState.activeEvent && (
+          <MysteryEventModal
+            state={gameState}
+            compactLandscape={compact}
+            onSubmit={submitEventAnswer}
+          />
         )}
       </div>
     );

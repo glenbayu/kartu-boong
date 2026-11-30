@@ -312,7 +312,7 @@ export function TutorialMode({
     intro: {
       badge: 'Langkah 1/6 • Dasar Permainan',
       title: 'Selamat Datang di Meja Kartu Boong!',
-      body: 'Semua 52 kartu remi (tanpa Joker) dibagi habis ke 4–7 pemain. Tugasmu mengumpulkan 4 simbol lengkap (Waru ♠, Keriting ♣, Hati ♥, Wajik ♦) untuk 1 angka = 1 Kwartet (+1 poin). Pemenang adalah poin terbanyak saat 13 set selesai!',
+      body: 'Semua 52 kartu remi (tanpa Joker) dibagi habis ke 3–7 pemain. Tugasmu mengumpulkan 4 simbol lengkap (Waru ♠, Keriting ♣, Hati ♥, Wajik ♦) untuk 1 angka = 1 Kwartet (+1 poin). Pemenang adalah poin terbanyak saat 13 set selesai!',
     },
     hompimpa: {
       badge: 'Langkah 2/6 • Hompimpa',
@@ -865,7 +865,7 @@ export function TutorialMode({
                   <div className="mt-3.5">
                     <div className="grid gap-1.5 rounded-xl border border-[#d6c8ad] bg-[#fffdf7] p-3 text-xs text-[#3f3527] sm:grid-cols-2">
                       {[
-                        '52 kartu remi standar dibagi rata (4–7 pemain)',
+                        '52 kartu remi standar dibagi rata (3–7 pemain)',
                         'Hompimpa eliminasi minoritas → Suit saat sisa 2 orang',
                         'Tebak angka di tangan + simbol yang belum dimiliki',
                         'Benar = kartu pindah + lanjut menebak (Streak)',

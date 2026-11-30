@@ -18,11 +18,28 @@ export const RANKS = [
 
 export const SUITS = ['spades', 'clubs', 'hearts', 'diamonds'] as const;
 
-export const MIN_PLAYERS = 4;
+export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 7;
 export const TOTAL_CARDS = 52;
 export const TOTAL_SETS = 13;
 export const CARDS_PER_SET = 4;
+
+/**
+ * Only the most recent guess entries stay in the public action log.
+ * Older guesses are dropped on the server so nobody can track a full history.
+ */
+export const MAX_GUESS_LOG_ENTRIES = 5;
+
+/**
+ * "Kartu Misterius" — event dadakan: angka kartu dibuka, simbolnya harus ditebak.
+ * Peluang diundi di setiap awal giliran baru.
+ */
+export const MYSTERY_EVENT_CHANCE = 0.12;
+export const MYSTERY_EVENT_MIN_TURNS = 2;
+export const MYSTERY_EVENT_COOLDOWN_TURNS = 3;
+export const MYSTERY_EVENT_MIN_CARDS_REMAINING = 8;
+export const MYSTERY_EVENT_TIMEOUT_MS = 30_000;
+export const OFFLINE_KICK_AFTER_MS = 60_000;
 
 export const SUIT_META: Record<
   Suit,

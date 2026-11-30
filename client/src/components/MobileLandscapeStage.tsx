@@ -7,7 +7,7 @@ interface MobileLandscapeStageProps {
 }
 
 /**
- * On portrait phones (when autoLandscapeEnabled is true), rotates the entire
+ * On portrait phones (only when explicitly enabled), rotates the entire
  * app stage 90deg into a crisp 100dvh x 100dvw landscape canvas so the card
  * table opens directly in landscape as soon as a phone visits the LAN URL.
  * When the phone is physically rotated to landscape, rotation turns off cleanly.
@@ -17,7 +17,11 @@ export function MobileLandscapeStage({
   children,
 }: MobileLandscapeStageProps) {
   if (!viewport.isCssRotatedLandscape) {
-    return <div className="relative min-h-[100dvh] w-full overflow-x-hidden">{children}</div>;
+    return (
+      <div className="relative min-h-[100svh] w-full overflow-x-clip">
+        {children}
+      </div>
+    );
   }
 
   return (

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { CARDS_PER_SET, RANK_META, RANKS, SUITS } from '../../../shared/constants.js';
 import type { Card, Rank, Suit } from '../../../shared/types.js';
 
@@ -18,10 +19,14 @@ export function createStandardDeck(): Card[] {
   return deck;
 }
 
-export function shuffleDeck(cards: readonly Card[], rng: () => number = Math.random): Card[] {
+export function shuffleDeck(cards: readonly Card[], rng?: () => number): Card[] {
   const copy = cards.map((card) => ({ ...card }));
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
+    // Use cryptographic, unbiased indices in actual games. Injectable RNG keeps
+    // deterministic engine tests possible.
+    const j = rng
+      ? Math.min(i, Math.max(0, Math.floor(rng() * (i + 1))))
+      : randomInt(i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;

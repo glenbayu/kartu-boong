@@ -14,15 +14,14 @@ export interface MobileViewportState {
   requestLandscapeFullscreen: () => Promise<void>;
 }
 
-const PREF_KEY = 'kartu_boong_auto_landscape_v1';
+// v2 changes the default to native portrait; don't inherit the old forced-landscape preference.
+const PREF_KEY = 'kartu_boong_auto_landscape_v2';
 
 function readAutoLandscapePref(): boolean {
   try {
-    const saved = localStorage.getItem(PREF_KEY);
-    if (saved === 'false') return false;
-    return true; // Default ON: mobile immediately opens in landscape!
+    return localStorage.getItem(PREF_KEY) === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 

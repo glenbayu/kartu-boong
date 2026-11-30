@@ -8,13 +8,19 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { RANKS, SUIT_META, TOTAL_SETS } from '@shared/constants';
+import { MAX_GUESS_LOG_ENTRIES, RANKS, SUIT_META, TOTAL_SETS } from '@shared/constants';
 import type { ActionLogEntry, ClientGameState } from '@shared/types';
 import { ChatPanel } from './ChatPanel';
+import {
+  formatOfflineKickCountdown,
+  offlineKickSecondsRemaining,
+  useOfflineKickClock,
+} from '../hooks/useOfflineKickClock';
 
 interface ScoreboardAndLogProps {
   state: ClientGameState;
   onSendChat: (text: string) => Promise<boolean>;
+  onKickOfflinePlayer: (playerId: string) => Promise<boolean>;
   section?: 'all' | 'score' | 'log' | 'chat';
 }
 
@@ -46,11 +52,17 @@ function MiniCardTag({
 export function ScoreboardAndLog({
   state,
   onSendChat,
+  onKickOfflinePlayer,
   section = 'all',
 }: ScoreboardAndLogProps) {
   const [filter, setFilter] = useState<LogFilter>('all');
   const [activeTab, setActiveTab] = useState<FeedTab>('log');
   const [seenChatCount, setSeenChatCount] = useState(state.chatMessages.length);
+  const [kickingPlayerId, setKickingPlayerId] = useState<string | null>(null);
+  const clockNow = useOfflineKickClock(state.players);
+  const isHost = Boolean(
+    state.players.find((player) => player.id === state.meId)?.isHost
+  );
 
   // Sync seen chat count while chat tab is actively visible
   useEffect(() => {
@@ -77,6 +89,19 @@ export function ScoreboardAndLog({
     return state.players.find((p) => p.id === id)?.name ?? id;
   };
 
+  const handleKickOfflinePlayer = async (playerId: string, playerName: string) => {
+    if (
+      !window.confirm(
+        `Kick ${playerName}? Karena permainan sedang berjalan, bot akan mengambil alih kursinya.`
+      )
+    ) {
+      return;
+    }
+    setKickingPlayerId(playerId);
+    await onKickOfflinePlayer(playerId);
+    setKickingPlayerId(null);
+  };
+
   const showScore = section === 'all' || section === 'score';
   const showFeedCard = section === 'all' || section === 'log' || section === 'chat';
   const effectiveTab: FeedTab =
@@ -86,6 +111,8 @@ export function ScoreboardAndLog({
     (e) =>
       e.type === 'guess_hit' ||
       e.type === 'guess_miss' ||
+      e.type === 'event_hit' ||
+      e.type === 'event_miss' ||
       e.type === 'quartet_completed' ||
       e.type === 'deal_quartet'
   ).length;
@@ -96,6 +123,8 @@ export function ScoreboardAndLog({
         return (
           entry.type === 'guess_hit' ||
           entry.type === 'guess_miss' ||
+          entry.type === 'event_hit' ||
+          entry.type === 'event_miss' ||
           entry.type === 'quartet_completed' ||
           entry.type === 'deal_quartet'
         );
@@ -107,11 +136,15 @@ export function ScoreboardAndLog({
 
   const renderLogRow = (entry: ActionLogEntry) => {
     if (
-      (entry.type === 'guess_hit' || entry.type === 'guess_miss') &&
+      (entry.type === 'guess_hit' ||
+        entry.type === 'guess_miss' ||
+        entry.type === 'event_hit' ||
+        entry.type === 'event_miss') &&
       entry.rank &&
       entry.suit
     ) {
-      const isHit = entry.type === 'guess_hit';
+      const isHit = entry.type === 'guess_hit' || entry.type === 'event_hit';
+      const isEvent = entry.type === 'event_hit' || entry.type === 'event_miss';
       return (
         <div
           key={entry.id}
@@ -120,6 +153,11 @@ export function ScoreboardAndLog({
           }`}
         >
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+            {isEvent && (
+              <span className="rounded bg-[#efe0bb] px-1 py-0.5 text-[9px] font-extrabold tracking-wide text-[#7a5b12] uppercase">
+                Event
+              </span>
+            )}
             <span className="truncate font-extrabold text-[#1f1a14]">
               {nameOf(entry.actorId)}
             </span>
@@ -256,6 +294,40 @@ export function ScoreboardAndLog({
                   <span className="min-w-6 rounded border border-[#d8c499] bg-[#f7ebd0] px-1.5 py-0.5 text-center font-display text-xs font-extrabold leading-none text-[#6b4608]">
                     {player.score}
                   </span>
+                  {isHost &&
+                    (state.phase === 'playing' || state.phase === 'hompimpa') &&
+                    !player.isBot &&
+                    !player.isConnected && (
+                      <button
+                        type="button"
+                        disabled={
+                          kickingPlayerId !== null ||
+                          offlineKickSecondsRemaining(
+                            player.disconnectedAt,
+                            clockNow
+                          ) > 0
+                        }
+                        onClick={() =>
+                          void handleKickOfflinePlayer(player.id, player.name)
+                        }
+                        className="rounded border border-[#b52b27]/35 px-1.5 py-0.5 text-[9px] font-extrabold text-[#9b221e] hover:bg-[#faecea] disabled:cursor-wait disabled:opacity-40"
+                        title="Kick pemain yang offline lebih dari 1 menit"
+                      >
+                        {kickingPlayerId === player.id
+                          ? '...'
+                          : offlineKickSecondsRemaining(
+                                player.disconnectedAt,
+                                clockNow
+                              ) > 0
+                            ? formatOfflineKickCountdown(
+                                offlineKickSecondsRemaining(
+                                  player.disconnectedAt,
+                                  clockNow
+                                )
+                              )
+                            : 'Kick'}
+                      </button>
+                    )}
                 </div>
               </div>
             ))}
@@ -435,6 +507,10 @@ export function ScoreboardAndLog({
                   </div>
                 )}
               </div>
+
+              <p className="mt-1.5 shrink-0 text-[10px] font-medium text-[#8a7c65]">
+                Catatan hanya menyimpan {MAX_GUESS_LOG_ENTRIES} tebakan terakhir.
+              </p>
             </div>
           ) : (
             <ChatPanel
