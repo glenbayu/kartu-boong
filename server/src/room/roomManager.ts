@@ -4,6 +4,7 @@ import {
   BOT_DIFFICULTIES,
   BOT_NAME_POOL,
   DEFAULT_BOT_DIFFICULTY,
+  IDLE_TURN_TAKEOVER_MS,
   MAX_PLAYERS,
   SUITS,
 } from '../../../shared/constants.js';
@@ -61,6 +62,8 @@ interface RoomRecord {
   sessions: Map<string, SessionRecord>; // sessionToken -> SessionRecord
   playerTokens: Map<string, string>; // playerId -> sessionToken
   botTimers: Set<NodeJS.Timeout>;
+  idleTurnTimer: NodeJS.Timeout | null;
+  idleTakeoverPlayerId: string | null;
   eventTimer: NodeJS.Timeout | null;
   botActivity: BotActivity | null;
   defaultBotDifficulty: BotDifficulty;
@@ -152,6 +155,8 @@ export class RoomManager {
           sessions: new Map([[sessionToken, { playerId, socketId: socket.id }]]),
           playerTokens: new Map([[playerId, sessionToken]]),
           botTimers: new Set(),
+          idleTurnTimer: null,
+          idleTakeoverPlayerId: null,
           eventTimer: null,
           botActivity: null,
           defaultBotDifficulty: DEFAULT_BOT_DIFFICULTY,
@@ -563,6 +568,10 @@ export class RoomManager {
           });
           return;
         }
+        if (room.idleTakeoverPlayerId === player.id) {
+          cb({ ok: false, error: 'Bot sedang mengambil alih giliranmu karena tidak aktif.' });
+          return;
+        }
         const action: GuessAction = {
           targetPlayerId: payload?.targetPlayerId,
           rank: payload?.rank,
@@ -740,7 +749,12 @@ export class RoomManager {
     room.botTimers.add(timer);
   }
 
-  private scheduleBotActions(room: RoomRecord, extraDelayMs = 0): void {
+  private scheduleBotActions(
+    room: RoomRecord,
+    extraDelayMs = 0,
+    idleTakeoverPlayerId: string | null = null
+  ): void {
+    this.clearIdleTurnTimer(room);
     // Saat Kartu Misterius aktif, meja ditahan sampai event selesai.
     if (room.state.activeEvent) return;
     this.clearBotTimers(room);
@@ -799,7 +813,13 @@ export class RoomManager {
       const current = room.state.players.find(
         (p) => p.id === room.state.currentTurnPlayerId
       );
-      if (!current || !current.isBot) return;
+      if (!current) return;
+      const isIdleTakeover =
+        !current.isBot && idleTakeoverPlayerId === current.id;
+      if (!current.isBot && !isIdleTakeover) {
+        this.armIdleTurnTakeover(room, current);
+        return;
+      }
 
       const expectedTurn = room.state.turnNumber;
       const isTurnStillValid = () =>
@@ -889,6 +909,14 @@ export class RoomManager {
                 const { state } = applyGuess(room.state, current.id, planned.action);
                 room.state = state;
                 room.state = this.tryCreateMysteryEvent(room, previousTurnPlayerId);
+                const continueIdleTakeover =
+                  isIdleTakeover &&
+                  room.state.phase === 'playing' &&
+                  !room.state.activeEvent &&
+                  room.state.currentTurnPlayerId === current.id;
+                if (isIdleTakeover && !continueIdleTakeover) {
+                  room.idleTakeoverPlayerId = null;
+                }
                 room.lastActivityAt = Date.now();
                 this.broadcastRoomState(room);
 
@@ -902,7 +930,8 @@ export class RoomManager {
                     randomDelayMs(
                       POST_GUESS_READ_PAUSE_MIN_MS,
                       POST_GUESS_READ_PAUSE_MAX_MS
-                    )
+                    ),
+                    continueIdleTakeover ? current.id : null
                   );
                 }
               } catch (err) {
@@ -1013,6 +1042,44 @@ export class RoomManager {
     }
     room.botTimers.clear();
     room.botActivity = null;
+    this.clearIdleTurnTimer(room);
+  }
+
+  private clearIdleTurnTimer(room: RoomRecord): void {
+    if (room.idleTurnTimer) {
+      clearTimeout(room.idleTurnTimer);
+      room.idleTurnTimer = null;
+    }
+  }
+
+  private armIdleTurnTakeover(room: RoomRecord, player: ServerPlayer): void {
+    this.clearIdleTurnTimer(room);
+    const expectedTurn = room.state.turnNumber;
+    room.idleTurnTimer = setTimeout(() => {
+      room.idleTurnTimer = null;
+      if (
+        !this.rooms.has(room.id) ||
+        room.state.phase !== 'playing' ||
+        room.state.activeEvent ||
+        room.state.currentTurnPlayerId !== player.id ||
+        room.state.turnNumber !== expectedTurn ||
+        player.isBot
+      ) {
+        return;
+      }
+
+      room.idleTakeoverPlayerId = player.id;
+      room.state.actionLog.push({
+        id: generateId('log'),
+        type: 'system',
+        actorId: player.id,
+        message: `Bot mengambil alih giliran ${player.name} karena tidak ada aksi selama 2 menit.`,
+        timestamp: Date.now(),
+      });
+      room.lastActivityAt = Date.now();
+      this.broadcastRoomState(room);
+      this.scheduleBotActions(room, 0, player.id);
+    }, IDLE_TURN_TAKEOVER_MS);
   }
 
   private handleSocketDisconnect(socket: GameSocket): void {

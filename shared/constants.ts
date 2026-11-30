@@ -40,6 +40,7 @@ export const MYSTERY_EVENT_COOLDOWN_TURNS = 3;
 export const MYSTERY_EVENT_MIN_CARDS_REMAINING = 8;
 export const MYSTERY_EVENT_TIMEOUT_MS = 30_000;
 export const OFFLINE_KICK_AFTER_MS = 60_000;
+export const IDLE_TURN_TAKEOVER_MS = 120_000;
 
 export const SUIT_META: Record<
   Suit,
