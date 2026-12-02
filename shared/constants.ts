@@ -1,4 +1,11 @@
-import type { BotDifficulty, HompimpaChoice, Rank, Suit, SuitChoice } from './types.js';
+import type {
+  BotDifficulty,
+  GameModeId,
+  HompimpaChoice,
+  Rank,
+  Suit,
+  SuitChoice,
+} from './types.js';
 
 export const RANKS = [
   'A',
@@ -20,9 +27,95 @@ export const SUITS = ['spades', 'clubs', 'hearts', 'diamonds'] as const;
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 7;
+export const CAPSA_PLAYERS = 4;
+export const CAPSA_CARDS_PER_PLAYER = 13;
 export const TOTAL_CARDS = 52;
 export const TOTAL_SETS = 13;
 export const CARDS_PER_SET = 4;
+
+export const GAME_MODES: readonly GameModeId[] = ['classic', 'capsa_banting'] as const;
+
+export const GAME_MODE_META: Record<
+  GameModeId,
+  {
+    id: GameModeId;
+    name: string;
+    shortName: string;
+    tagline: string;
+    description: string;
+    minPlayers: number;
+    maxPlayers: number;
+  }
+> = {
+  classic: {
+    id: 'classic',
+    name: 'Kartu Boong',
+    shortName: 'Kartu Boong',
+    tagline: 'Kwartet 52 Remi • 3–7 Pemain',
+    description:
+      'Tebak kartu lawan, kumpulkan 4 simbol untuk tiap angka, dan cetak kwartet terbanyak.',
+    minPlayers: MIN_PLAYERS,
+    maxPlayers: MAX_PLAYERS,
+  },
+  capsa_banting: {
+    id: 'capsa_banting',
+    name: 'Capsa Banting',
+    shortName: 'Capsa Banting',
+    tagline: 'Big Two Indonesia • 4 Pemain (13 Kartu)',
+    description:
+      'Habiskan 13 kartu duluan dengan Single, Pair, Triple, Kombo 5-kartu, dan Bom 4 kartu kembar.',
+    minPlayers: CAPSA_PLAYERS,
+    maxPlayers: CAPSA_PLAYERS,
+  },
+};
+
+/** Urutan angka Capsa Banting: 3 terkecil s/d 2 terbesar. */
+export const CAPSA_RANKS: readonly Rank[] = [
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+  'J',
+  'Q',
+  'K',
+  'A',
+  '2',
+] as const;
+
+/** Urutan simbol Capsa Banting Indonesia: ♦ < ♣ < ♥ < ♠. */
+export const CAPSA_SUITS: readonly Suit[] = [
+  'diamonds',
+  'clubs',
+  'hearts',
+  'spades',
+] as const;
+
+export const CAPSA_RANK_ORDER: Record<Rank, number> = {
+  '3': 0,
+  '4': 1,
+  '5': 2,
+  '6': 3,
+  '7': 4,
+  '8': 5,
+  '9': 6,
+  '10': 7,
+  J: 8,
+  Q: 9,
+  K: 10,
+  A: 11,
+  '2': 12,
+};
+
+export const CAPSA_SUIT_ORDER: Record<Suit, number> = {
+  diamonds: 0,
+  clubs: 1,
+  hearts: 2,
+  spades: 3,
+};
 
 /**
  * Only the most recent guess entries stay in the public action log.
@@ -132,6 +225,24 @@ export const BOT_DIFFICULTY_META: Record<
     description: 'Ingatan penuh 100% seluruh ronde + deduksi eliminasi lawan.',
   },
 };
+
+export const CAPSA_BOT_DIFFICULTY_DESCRIPTIONS: Record<BotDifficulty, string> = {
+  dongo: 'Main acak, sering asal buang angka 2 atau memecah kombo bagus.',
+  bego: 'Cenderung buang kartu rendah, tapi jarang menyusun kombo 5-kartu.',
+  agak_bego: 'Level santai — menjaga pair/triple dasar dan menahan kartu 2 di awal.',
+  agak_pinter: 'Pandai menyusun kombo 5-kartu, hemat kartu 2 & Bom untuk rebut kontrol.',
+  pinter_banget:
+    'Optimasi susunan kartu + menghitung kartu besar yang sudah keluar & blokir lawan.',
+};
+
+export function getBotDifficultyDescription(
+  difficulty: BotDifficulty,
+  mode: GameModeId
+): string {
+  return mode === 'capsa_banting'
+    ? CAPSA_BOT_DIFFICULTY_DESCRIPTIONS[difficulty]
+    : BOT_DIFFICULTY_META[difficulty].description;
+}
 
 export function formatCardLabel(rank: Rank, suit: Suit): string {
   const rankMeta = RANK_META[rank];

@@ -442,3 +442,51 @@
 .animate-miss-card-seat {
   animation: miss-card-seat-pop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Capsa Banting slam & bomb animations */
+@keyframes capsa-card-slam {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.18) rotate(-3deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(3px) scale(0.96) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes capsa-bomb-shake {
+  0% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(0.95) translateX(-5px) rotate(-2deg);
+  }
+  42% {
+    transform: scale(1.04) translateX(5px) rotate(2deg);
+  }
+  64% {
+    transform: scale(0.99) translateX(-3px) rotate(-1deg);
+  }
+  84% {
+    transform: scale(1.01) translateX(2px) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0) rotate(0deg);
+  }
+}
+
+.animate-capsa-slam {
+  animation: capsa-card-slam 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-capsa-bomb {
+  animation: capsa-bomb-shake 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

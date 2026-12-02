@@ -4,6 +4,8 @@ import {
   Check,
   Copy,
   Crown,
+  Flame,
+  Layers,
   LogOut,
   MessageSquare,
   Play,
@@ -15,10 +17,11 @@ import {
 import {
   BOT_DIFFICULTIES,
   BOT_DIFFICULTY_META,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
+  GAME_MODE_META,
+  GAME_MODES,
+  getBotDifficultyDescription,
 } from '@shared/constants';
-import type { BotDifficulty, ClientGameState } from '@shared/types';
+import type { BotDifficulty, ClientGameState, GameModeId } from '@shared/types';
 import { ChatPanel } from './ChatPanel';
 import {
   formatOfflineKickCountdown,
@@ -34,6 +37,7 @@ interface LobbyScreenProps {
   onRemoveBot: (botId: string) => Promise<boolean>;
   onKickOfflinePlayer: (playerId: string) => Promise<boolean>;
   onSetBotDifficulty: (difficulty: BotDifficulty, botId?: string) => Promise<boolean>;
+  onSetGameMode: (mode: GameModeId) => Promise<boolean>;
   onStartGame: () => Promise<boolean>;
   onLeaveRoom: () => Promise<void>;
   onSendChat: (text: string) => Promise<boolean>;
@@ -73,6 +77,7 @@ export function LobbyScreen({
   onRemoveBot,
   onKickOfflinePlayer,
   onSetBotDifficulty,
+  onSetGameMode,
   onStartGame,
   onLeaveRoom,
   onSendChat,
@@ -82,10 +87,12 @@ export function LobbyScreen({
 
   const me = state.players.find((p) => p.id === state.meId);
   const isHost = Boolean(me?.isHost);
+  const modeMeta = GAME_MODE_META[state.mode];
   const clockNow = useOfflineKickClock(state.players);
   const canStart =
-    state.players.length >= MIN_PLAYERS && state.players.length <= MAX_PLAYERS;
-  const canAddBot = state.players.length < MAX_PLAYERS;
+    state.players.length >= modeMeta.minPlayers &&
+    state.players.length <= modeMeta.maxPlayers;
+  const canAddBot = state.players.length < modeMeta.maxPlayers;
   const shareUrl = state.serverUrls.lan[0] ?? state.serverUrls.local;
 
   const handleCopy = async (text: string) => {
@@ -98,10 +105,17 @@ export function LobbyScreen({
 
   const handleFillToMin = async () => {
     setBusy(true);
-    const needed = Math.max(0, MIN_PLAYERS - state.players.length);
+    const needed = Math.max(0, modeMeta.minPlayers - state.players.length);
     for (let i = 0; i < needed; i++) {
       await onAddBot();
     }
+    setBusy(false);
+  };
+
+  const handleSwitchMode = async (mode: GameModeId) => {
+    if (mode === state.mode) return;
+    setBusy(true);
+    await onSetGameMode(mode);
     setBusy(false);
   };
 
@@ -135,10 +149,19 @@ export function LobbyScreen({
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <span className="font-display text-base font-extrabold text-[#faf5ea] sm:text-xl">
-              Kartu Boong
+              {modeMeta.name}
             </span>
             <span className="rounded border border-[#b89352]/60 bg-[#29170d] px-2 py-0.5 font-mono text-[11px] font-bold tracking-widest text-[#f3d99d] sm:px-2.5 sm:text-xs">
               ROOM {state.roomCode}
+            </span>
+            <span
+              className={`hidden rounded px-2 py-0.5 text-[10px] font-extrabold uppercase sm:inline-block ${
+                state.mode === 'capsa_banting'
+                  ? 'bg-[#b52b27] text-[#fffaf0]'
+                  : 'bg-[#1f533b] text-[#faf5ea]'
+              }`}
+            >
+              {modeMeta.tagline}
             </span>
           </div>
 
@@ -193,7 +216,7 @@ export function LobbyScreen({
                       compactLandscape ? 'text-lg' : 'text-2xl'
                     }`}
                   >
-                    Kursi Pemain ({state.players.length}/{MAX_PLAYERS})
+                    Kursi Pemain ({state.players.length}/{modeMeta.maxPlayers})
                   </h1>
                   <p className={`${compactLandscape ? 'text-[10px]' : 'text-xs'} text-[#6a5e4b]`}>
                     Urutan duduk di bawah ini adalah arah giliran searah jarum jam.
@@ -208,7 +231,9 @@ export function LobbyScreen({
                 >
                   {canStart
                     ? 'Meja siap dimulai'
-                    : `Butuh minimal ${MIN_PLAYERS} pemain`}
+                    : modeMeta.minPlayers === modeMeta.maxPlayers
+                      ? `Butuh tepat ${modeMeta.minPlayers} pemain`
+                      : `Butuh minimal ${modeMeta.minPlayers} pemain`}
                 </span>
               </div>
 
@@ -277,9 +302,10 @@ export function LobbyScreen({
                         </div>
                         <p className={`mt-0.5 ${compactLandscape ? 'text-[10px]' : 'text-xs'} text-[#726450]`}>
                           {player.isBot
-                            ? BOT_DIFFICULTY_META[
-                                player.botDifficulty ?? state.defaultBotDifficulty
-                              ].description
+                            ? getBotDifficultyDescription(
+                                player.botDifficulty ?? state.defaultBotDifficulty,
+                                state.mode
+                              )
                             : player.isConnected
                               ? 'Terhubung'
                               : `Offline · kick tersedia ${
@@ -360,7 +386,7 @@ export function LobbyScreen({
                 ))}
 
                 {Array.from({
-                  length: Math.max(0, MIN_PLAYERS - state.players.length),
+                  length: Math.max(0, modeMeta.minPlayers - state.players.length),
                 }).map((_, idx) => (
                   <div
                     key={`empty-${idx}`}
@@ -501,6 +527,48 @@ export function LobbyScreen({
                       Pengaturan Meja
                     </h2>
 
+                    {/* Mode Switcher (Host only) */}
+                    <div className={`paper-inset rounded-xl border border-[#d6c8ad] ${compactLandscape ? 'p-1.5' : 'p-2.5'}`}>
+                      <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#5b4f3d]">
+                        Mode Permainan
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {GAME_MODES.map((modeId) => {
+                          const m = GAME_MODE_META[modeId];
+                          const active = state.mode === modeId;
+                          const tooManyForMode = state.players.length > m.maxPlayers;
+                          const isCapsa = modeId === 'capsa_banting';
+                          return (
+                            <button
+                              key={modeId}
+                              type="button"
+                              disabled={busy || tooManyForMode}
+                              onClick={() => void handleSwitchMode(modeId)}
+                              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-extrabold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                                active
+                                  ? isCapsa
+                                    ? 'border-[#8e1f1c] bg-[#b52b27] text-[#fffaf0] shadow-[0_1.5px_0_#741815]'
+                                    : 'border-[#103121] bg-[#1f533b] text-[#faf5ea] shadow-[0_1.5px_0_#103121]'
+                                  : 'border-[#cbbba0] bg-[#fffdf7] text-[#3f3527] hover:border-[#1f533b]'
+                              }`}
+                            >
+                              {isCapsa ? (
+                                <Flame className="h-3 w-3 shrink-0" />
+                              ) : (
+                                <Layers className="h-3 w-3 shrink-0" />
+                              )}
+                              <span>{m.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {state.mode === 'classic' && state.players.length > 4 && (
+                        <p className="mt-1 text-[9px] font-semibold text-[#9b221e]">
+                          Hapus {state.players.length - 4} kursi dulu untuk pindah ke Capsa Banting (khusus 4 pemain).
+                        </p>
+                      )}
+                    </div>
+
                     {/* 5-Tier AI Bot Difficulty Selector (sets default + applies to all bots) */}
                     <div className={`paper-inset rounded-xl border border-[#d6c8ad] ${compactLandscape ? 'p-1.5' : 'p-3'}`}>
                       <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#5b4f3d]">
@@ -526,8 +594,8 @@ export function LobbyScreen({
                           );
                         })}
                       </div>
-                        <p className="mt-1 text-[9px] leading-tight text-[#6a5e4b]">
-                        {BOT_DIFFICULTY_META[state.defaultBotDifficulty].description}{' '}
+                      <p className="mt-1 text-[9px] leading-tight text-[#6a5e4b]">
+                        {getBotDifficultyDescription(state.defaultBotDifficulty, state.mode)}{' '}
                         <span className="text-[#8a7c65]">
                           (Bisa juga diubah satu per satu di daftar kursi.)
                         </span>
@@ -546,7 +614,7 @@ export function LobbyScreen({
                       <span>Tambah AI Bot</span>
                     </button>
 
-                    {state.players.length < MIN_PLAYERS && (
+                    {state.players.length < modeMeta.minPlayers && (
                       <button
                         type="button"
                         disabled={busy}
@@ -555,8 +623,8 @@ export function LobbyScreen({
                       >
                         <Bot className="h-4 w-4" />
                         <span>
-                          Isi Bot hingga {MIN_PLAYERS} Pemain (+
-                          {MIN_PLAYERS - state.players.length} Bot)
+                          Isi Bot hingga {modeMeta.minPlayers} Pemain (+
+                          {modeMeta.minPlayers - state.players.length} Bot)
                         </span>
                       </button>
                     )}
@@ -576,11 +644,12 @@ export function LobbyScreen({
                 ) : (
                   <div className="py-2 text-center">
                     <p className="font-display text-base font-bold text-[#1f1a14]">
-                      Menunggu Host Memulai
+                      Menunggu Host Memulai ({modeMeta.name})
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#6a5e4b]">
-                      Permainan akan langsung masuk fase pembagian kartu & Hompimpa
-                      begitu host menekan tombol Mulai.
+                      {state.mode === 'capsa_banting'
+                        ? 'Permainan Capsa Banting akan langsung dimulai dari pemegang 3♦ begitu host menekan tombol Mulai.'
+                        : 'Permainan akan langsung masuk fase pembagian kartu & Hompimpa begitu host menekan tombol Mulai.'}
                     </p>
                   </div>
                 )}

@@ -8,8 +8,49 @@ export interface Card {
   suit: Suit;
 }
 
-export type GameModeId = 'classic';
+export type GameModeId = 'classic' | 'capsa_banting';
 export type GamePhase = 'lobby' | 'hompimpa' | 'playing' | 'finished';
+
+export type CapsaComboKind =
+  | 'single'
+  | 'pair'
+  | 'triple'
+  | 'bomb'
+  | 'full_house'
+  | 'four_of_a_kind'
+  | 'straight_flush';
+
+export interface CapsaCombo {
+  kind: CapsaComboKind;
+  cards: Card[];
+  label: string;
+  primaryRank: Rank;
+  primarySuit: Suit;
+}
+
+export interface CapsaTablePlay {
+  id: string;
+  playerId: string;
+  combo: CapsaCombo;
+  timestamp: number;
+}
+
+export interface CapsaFinishRecord {
+  playerId: string;
+  place: 1 | 2 | 3 | 4;
+  reason: 'empty_hand' | 'dragon' | 'last_standing';
+  remainingCards?: Card[];
+}
+
+export interface CapsaState {
+  tablePlay: CapsaTablePlay | null;
+  lastPlayPlayerId: string | null;
+  passedPlayerIds: string[];
+  mustIncludeCard: Card | null;
+  trickNumber: number;
+  finishOrder: CapsaFinishRecord[];
+  dragonPlayerIds: string[];
+}
 
 export type HompimpaChoice = 'putih' | 'hitam';
 export type SuitChoice = 'batu' | 'gunting' | 'kertas';
@@ -90,6 +131,12 @@ export type ActionLogType =
   | 'event_start'
   | 'event_hit'
   | 'event_miss'
+  | 'capsa_play'
+  | 'capsa_pass'
+  | 'capsa_bomb'
+  | 'capsa_trick_reset'
+  | 'capsa_finish'
+  | 'capsa_dragon'
   | 'system';
 
 export interface ActionLogEntry {
@@ -102,6 +149,8 @@ export interface ActionLogEntry {
   rank?: Rank;
   suit?: Suit;
   hit?: boolean;
+  cards?: Card[];
+  comboLabel?: string;
 }
 
 export type BotDifficulty =
@@ -155,6 +204,7 @@ export interface ServerGameState {
   turnNumber: number;
   activeEvent: ServerMysteryEvent | null;
   lastEventTurn: number;
+  capsa: CapsaState | null;
 }
 
 /**
@@ -226,12 +276,14 @@ export interface ClientGameState {
   serverNow: number;
   /** Batas waktu sebelum bot mengambil alih giliran pemain yang tidak aktif. */
   idleTurnDeadlineAt: number | null;
+  capsa: CapsaState | null;
   serverUrls: ServerUrlsInfo;
 }
 
 export interface RoomSummary {
   roomId: string;
   roomCode: string;
+  mode: GameModeId;
   hostName: string;
   playerCount: number;
   humanCount: number;
@@ -255,7 +307,7 @@ export type AckResponse<T = undefined> = T extends undefined
 export interface ClientToServerEvents {
   'rooms:list': (cb: (res: AckResponse<{ rooms: RoomSummary[]; serverUrls: ServerUrlsInfo }>) => void) => void;
   'room:create': (
-    payload: { playerName: string; initialBots?: number },
+    payload: { playerName: string; initialBots?: number; mode?: GameModeId },
     cb: (res: AckResponse<{ session: SessionCredentials; state: ClientGameState }>) => void
   ) => void;
   'room:join': (
@@ -282,6 +334,10 @@ export interface ClientToServerEvents {
     payload: { botId?: string; difficulty: BotDifficulty },
     cb: (res: AckResponse) => void
   ) => void;
+  'lobby:set_mode': (
+    payload: { mode: GameModeId },
+    cb: (res: AckResponse) => void
+  ) => void;
   'game:start': (cb: (res: AckResponse) => void) => void;
   'game:hompimpa_choice': (
     payload: { choice: HompimpaOrSuitChoice },
@@ -295,6 +351,11 @@ export interface ClientToServerEvents {
     payload: { suit: Suit },
     cb: (res: AckResponse) => void
   ) => void;
+  'game:capsa_play': (
+    payload: { cards: Card[] },
+    cb: (res: AckResponse<{ combo: CapsaCombo }>) => void
+  ) => void;
+  'game:capsa_pass': (cb: (res: AckResponse) => void) => void;
   'game:play_again': (cb: (res: AckResponse) => void) => void;
   'game:return_lobby': (cb: (res: AckResponse) => void) => void;
   'chat:send': (

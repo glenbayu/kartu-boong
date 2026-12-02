@@ -3,7 +3,9 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
+  Flame,
   GraduationCap,
+  Layers,
   LogIn,
   PlusCircle,
   RefreshCw,
@@ -11,9 +13,14 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { MAX_PLAYERS, MIN_PLAYERS } from '@shared/constants';
+import {
+  GAME_MODE_META,
+  GAME_MODES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+} from '@shared/constants';
 import { validatePlayerName } from '@shared/playerName';
-import type { RoomSummary, ServerUrlsInfo } from '@shared/types';
+import type { GameModeId, RoomSummary, ServerUrlsInfo } from '@shared/types';
 import { readStoredPlayerName } from '../hooks/useGameSocket';
 
 interface HomeScreenProps {
@@ -22,7 +29,11 @@ interface HomeScreenProps {
   serverUrls: ServerUrlsInfo;
   compactLandscape?: boolean;
   mobileControls?: ReactNode;
-  onCreateRoom: (playerName: string, initialBots?: number) => Promise<boolean>;
+  onCreateRoom: (
+    playerName: string,
+    initialBots?: number,
+    mode?: GameModeId
+  ) => Promise<boolean>;
   onJoinRoom: (roomCode: string, playerName: string) => Promise<boolean>;
   onRefreshRooms: () => void;
   onStartTutorial: () => void;
@@ -47,12 +58,14 @@ export function HomeScreen({
   onStartTutorial,
 }: HomeScreenProps) {
   const [playerName, setPlayerName] = useState(() => readStoredPlayerName());
+  const [selectedMode, setSelectedMode] = useState<GameModeId>('classic');
   const [roomCode, setRoomCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
 
   const openLobbyRooms = rooms.filter((r) => r.phase === 'lobby');
+  const modeMeta = GAME_MODE_META[selectedMode];
 
   const validateName = (): string | null => {
     const trimmed = playerName.trim();
@@ -73,7 +86,7 @@ export function HomeScreen({
     const name = validateName();
     if (!name) return;
     setBusy(true);
-    await onCreateRoom(name, 0);
+    await onCreateRoom(name, 0, selectedMode);
     setBusy(false);
   };
 
@@ -81,7 +94,7 @@ export function HomeScreen({
     const name = validateName();
     if (!name) return;
     setBusy(true);
-    await onCreateRoom(name, 3);
+    await onCreateRoom(name, 3, selectedMode);
     setBusy(false);
   };
 
@@ -184,7 +197,7 @@ export function HomeScreen({
           <div className="mx-auto mt-1 flex items-center justify-center gap-2.5 sm:mt-2.5 sm:gap-3">
             <span className="h-px w-8 bg-[#c8a560]/60 sm:w-10" />
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#dfc382] sm:text-xs sm:tracking-[0.2em]">
-              Kwartet 52 Remi • {MIN_PLAYERS}–{MAX_PLAYERS} Pemain
+              {modeMeta.name} • {modeMeta.tagline}
             </p>
             <span className="h-px w-8 bg-[#c8a560]/60 sm:w-10" />
           </div>
@@ -247,8 +260,65 @@ export function HomeScreen({
                 </p>
               )}
 
+              {/* Game Mode Selector */}
+              <div className="mt-4">
+                <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-[#5b4f3d]">
+                  Pilih Mode Permainan
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {GAME_MODES.map((modeId) => {
+                    const meta = GAME_MODE_META[modeId];
+                    const active = selectedMode === modeId;
+                    const isCapsa = modeId === 'capsa_banting';
+                    return (
+                      <button
+                        key={modeId}
+                        type="button"
+                        onClick={() => setSelectedMode(modeId)}
+                        className={`cursor-pointer rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                          active
+                            ? isCapsa
+                              ? 'border-[#b52b27] bg-[#fff5f2] shadow-[0_2px_0_#8e1f1c]'
+                              : 'border-[#1f533b] bg-[#eef7f1] shadow-[0_2px_0_#103121]'
+                            : 'border-[#d6c8ad] bg-[#fffdf7] hover:border-[#b89352]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold text-[#1f1a14]">
+                            {isCapsa ? (
+                              <Flame className="h-3.5 w-3.5 text-[#b52b27]" />
+                            ) : (
+                              <Layers className="h-3.5 w-3.5 text-[#1f533b]" />
+                            )}
+                            <span>{meta.name}</span>
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                              active
+                                ? isCapsa
+                                  ? 'bg-[#b52b27] text-[#fffaf0]'
+                                  : 'bg-[#1f533b] text-[#faf5ea]'
+                                : 'bg-[#ede3ce] text-[#6a5c47]'
+                            }`}
+                          >
+                            {meta.minPlayers === meta.maxPlayers
+                              ? `${meta.maxPlayers} Pemain`
+                              : `${meta.minPlayers}–${meta.maxPlayers} Pemain`}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-[#6a5e4b]">
+                          {isCapsa
+                            ? '13 kartu, kombo 5-kartu & Bom 4 kembar.'
+                            : 'Tebak kartu lawan & kumpulkan kwartet.'}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Primary Mode Buttons */}
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={!connected || busy}
@@ -260,7 +330,9 @@ export function HomeScreen({
                     <span>Main vs AI Bot</span>
                   </div>
                   <p className="text-xs leading-snug text-[#fde8e4]/90">
-                    Langsung mulai meja 1 lawan 3 AI Bot. Jumlah bot tetap bisa diubah di lobby.
+                    {selectedMode === 'capsa_banting'
+                      ? 'Langsung mulai meja Capsa Banting 1 lawan 3 AI Bot (4 pemain).'
+                      : 'Langsung mulai meja 1 lawan 3 AI Bot. Jumlah bot tetap bisa diubah di lobby.'}
                   </p>
                 </button>
 
@@ -275,7 +347,9 @@ export function HomeScreen({
                     <span>Buat Meja LAN</span>
                   </div>
                   <p className="text-xs leading-snug text-[#d9efe2]/90">
-                    Buka room baru untuk teman di Wi-Fi yang sama (bisa dicampur bot).
+                    {selectedMode === 'capsa_banting'
+                      ? 'Buka room Capsa Banting (4 pemain) di Wi-Fi yang sama, bisa dicampur bot.'
+                      : 'Buka room baru untuk teman di Wi-Fi yang sama (bisa dicampur bot).'}
                   </p>
                 </button>
               </div>
@@ -290,10 +364,10 @@ export function HomeScreen({
                   <GraduationCap className="h-5 w-5 shrink-0" />
                   <div>
                     <p className="text-sm font-extrabold leading-tight">
-                      Mode Tutorial Interaktif
+                      Mode Tutorial Interaktif (Kartu Boong)
                     </p>
                     <p className="text-[11px] font-medium opacity-85">
-                      Baru pertama main? Latihan langsung Hompimpa, tebak kartu, hingga cetak Kwartet!
+                      Baru pertama main Kartu Boong? Latihan langsung Hompimpa, tebak kartu, hingga cetak Kwartet!
                     </p>
                   </div>
                 </div>
@@ -382,9 +456,18 @@ export function HomeScreen({
                       className="flex items-center justify-between gap-2 rounded-xl border border-[#d6c8ad] bg-[#fffdf7] p-3 shadow-xs"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded border border-[#b89352] bg-[#f4e8cc] px-2 py-0.5 font-mono text-xs font-extrabold text-[#5c3d0c]">
                             {room.roomCode}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                              room.mode === 'capsa_banting'
+                                ? 'bg-[#b52b27] text-[#fffaf0]'
+                                : 'bg-[#1f533b] text-[#faf5ea]'
+                            }`}
+                          >
+                            {GAME_MODE_META[room.mode ?? 'classic'].shortName}
                           </span>
                           <span className="truncate text-sm font-bold text-[#1f1a14]">
                             {room.hostName}
@@ -424,7 +507,7 @@ export function HomeScreen({
             onClick={() => setShowRules((v) => !v)}
             className="flex w-full items-center justify-between text-left text-sm font-semibold hover:text-white"
           >
-            <span>Ringkasan Aturan Kartu Boong</span>
+            <span>Ringkasan Aturan {modeMeta.name}</span>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-[#dfc382]">
               {showRules ? (
                 <>
@@ -438,28 +521,51 @@ export function HomeScreen({
             </span>
           </button>
 
-          {showRules && (
-            <div className="mt-3 grid gap-3 border-t border-[#2e5a44] pt-3 text-xs leading-relaxed text-[#d7e5dc] sm:grid-cols-2">
-              <p>
-                <strong className="text-[#f5eedc]">1. Pembagian 52 Kartu:</strong> Semua kartu remi
-                (tanpa Joker) dibagi rata ke {MIN_PLAYERS}–{MAX_PLAYERS} pemain. Jika langsung dapat
-                4 simbol lengkap untuk 1 angka, langsung tercatat +1 poin.
-              </p>
-              <p>
-                <strong className="text-[#f5eedc]">2. Hompimpa & Suit:</strong> Pilih Putih atau
-                Hitam untuk eliminasi minoritas. Saat tersisa 2 pemain, lakukan Suit (Batu/Gunting/Kertas)
-                untuk menentukan pemain pertama.
-              </p>
-              <p>
-                <strong className="text-[#f5eedc]">3. Menebak Kartu:</strong> Pilih lawan yang masih
-                pegang kartu, sebut angka yang ada di tanganmu dan 1 simbol yang belum kamu miliki.
-              </p>
-              <p>
-                <strong className="text-[#f5eedc]">4. Streak & Menang:</strong> Tebakan benar mengambil
-                kartu lawan dan lanjut menebak lagi. Lengkapi 4 simbol = 1 poin. Poin terbanyak dari 13 set menang.
-              </p>
-            </div>
-          )}
+          {showRules &&
+            (selectedMode === 'capsa_banting' ? (
+              <div className="mt-3 grid gap-3 border-t border-[#2e5a44] pt-3 text-xs leading-relaxed text-[#d7e5dc] sm:grid-cols-2">
+                <p>
+                  <strong className="text-[#f5eedc]">1. 4 Pemain &amp; Urutan Angka:</strong>{' '}
+                  52 kartu dibagi habis (13 kartu/orang). Angka: 3 &lt; 4 &lt; … &lt; A &lt; 2.
+                  Simbol tidak diadu — untuk menimpa wajib pakai angka yang lebih tinggi (7 tidak bisa ditimpa 7 lagi).
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">2. Pembuka 3♦ &amp; Dragon:</strong>{' '}
+                  Tanpa Hompimpa — pemilik 3♦ jalan pertama dan wajib menyertakan 3♦. Jika langsung
+                  dapat 13 angka lengkap 3–2 (<strong>Dragon</strong>), otomatis langsung Juara #1!
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">3. Kombo &amp; 5-Kartu:</strong>{' '}
+                  Boleh main Single, Pair, Triple, atau 5-kartu (<strong>Full House &lt; Four of a Kind + 1 &lt; Seri Satu Simbol</strong> 5 angka urut 3–A tanpa 2). Flush acak &amp; Straight campur simbol tidak sah.
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">4. Bom &amp; Peringkat 1–4:</strong>{' '}
+                  Single 2 simbol apa saja <strong>hanya bisa dipotong Bom 4 kartu kembar</strong>.
+                  Sekali Pass menunggu putaran reset. Main lanjut sampai tersisa 1 pemain (#1 s/d #4).
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-3 border-t border-[#2e5a44] pt-3 text-xs leading-relaxed text-[#d7e5dc] sm:grid-cols-2">
+                <p>
+                  <strong className="text-[#f5eedc]">1. Pembagian 52 Kartu:</strong> Semua kartu remi
+                  (tanpa Joker) dibagi rata ke {MIN_PLAYERS}–{MAX_PLAYERS} pemain. Jika langsung dapat
+                  4 simbol lengkap untuk 1 angka, langsung tercatat +1 poin.
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">2. Hompimpa &amp; Suit:</strong> Pilih Putih atau
+                  Hitam untuk eliminasi minoritas. Saat tersisa 2 pemain, lakukan Suit (Batu/Gunting/Kertas)
+                  untuk menentukan pemain pertama.
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">3. Menebak Kartu:</strong> Pilih lawan yang masih
+                  pegang kartu, sebut angka yang ada di tanganmu dan 1 simbol yang belum kamu miliki.
+                </p>
+                <p>
+                  <strong className="text-[#f5eedc]">4. Streak &amp; Menang:</strong> Tebakan benar mengambil
+                  kartu lawan dan lanjut menebak lagi. Lengkapi 4 simbol = 1 poin. Poin terbanyak dari 13 set menang.
+                </p>
+              </div>
+            ))}
         </div>
       </div>
     </div>

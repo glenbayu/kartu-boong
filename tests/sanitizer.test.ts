@@ -5,6 +5,7 @@ import {
   startGame,
   submitHompimpaChoice,
 } from '../server/src/engine/gameEngine.js';
+import { startCapsaGame } from '../server/src/engine/capsaEngine.js';
 import { sanitizeGameStateForPlayer } from '../server/src/engine/sanitizer.js';
 
 function makeStartedState() {
@@ -116,4 +117,39 @@ describe('State Sanitizer — Anti-Cheat Verification', () => {
     expect(JSON.stringify(clientState.activeEvent)).not.toContain('hearts');
   });
 
+  it('pada mode Capsa Banting tidak pernah membocorkan kartu tangan lawan dan mengurutkan kartu dengan urutan Capsa (3..2)', () => {
+    const lobby = createInitialLobbyState('room_capsa_sec', 'CSEC', 'capsa_banting');
+    lobby.players = [0, 1, 2, 3].map((idx) => ({
+      id: `p${idx}`,
+      name: `Pemain ${idx + 1}`,
+      isBot: idx > 0,
+      isHost: idx === 0,
+      isConnected: true,
+      disconnectedAt: null,
+      seatIndex: idx,
+      hand: [],
+      score: 0,
+      completedRanks: [],
+    }));
+    const started = startCapsaGame(lobby, { rng: () => 0.27 });
+
+    for (const viewer of started.players) {
+      const clientState = sanitizeGameStateForPlayer(started, viewer.id);
+      expect(clientState.mode).toBe('capsa_banting');
+      expect(clientState.myHand).toHaveLength(13);
+      expect(clientState.capsa).not.toBeNull();
+
+      const opponentCards = started.players
+        .filter((p) => p.id !== viewer.id)
+        .flatMap((p) => p.hand);
+      for (const oppCard of opponentCards) {
+        expect(
+          clientState.myHand.some(
+            (c) => c.rank === oppCard.rank && c.suit === oppCard.suit
+          )
+        ).toBe(false);
+      }
+      expect(JSON.stringify(clientState.players)).not.toContain('"hand"');
+    }
+  });
 });

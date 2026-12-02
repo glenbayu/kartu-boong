@@ -1,4 +1,10 @@
-import { MAX_PLAYERS, MIN_PLAYERS, RANKS, SUITS } from '../../../shared/constants.js';
+import {
+  CAPSA_PLAYERS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  RANKS,
+  SUITS,
+} from '../../../shared/constants.js';
 import type {
   Card,
   GameModeId,
@@ -125,8 +131,35 @@ export class ClassicKartuBoongRuleset implements GameRuleset {
   }
 }
 
+export class CapsaBantingRuleset implements GameRuleset {
+  readonly id: GameModeId = 'capsa_banting';
+  readonly name = 'Capsa Banting';
+  readonly minPlayers = CAPSA_PLAYERS;
+  readonly maxPlayers = CAPSA_PLAYERS;
+
+  createDeck(): Card[] {
+    return createStandardDeck();
+  }
+
+  validateGuess(): GuessValidationResult {
+    return {
+      valid: false,
+      error: 'Aksi menebak kartu tidak berlaku pada mode Capsa Banting.',
+    };
+  }
+
+  resolveGuess(): GuessResolution {
+    return {
+      hit: false,
+      transferCard: false,
+      keepTurnOnHit: false,
+    };
+  }
+}
+
 const RULESET_REGISTRY: Record<GameModeId, GameRuleset> = {
   classic: new ClassicKartuBoongRuleset(),
+  capsa_banting: new CapsaBantingRuleset(),
 };
 
 export function getRuleset(mode: GameModeId): GameRuleset {

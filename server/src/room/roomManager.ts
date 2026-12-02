@@ -4,8 +4,10 @@ import {
   BOT_DIFFICULTIES,
   BOT_NAME_POOL,
   DEFAULT_BOT_DIFFICULTY,
+  GAME_MODE_META,
+  GAME_MODES,
   IDLE_TURN_TAKEOVER_MS,
-  MAX_PLAYERS,
+  RANKS,
   SUITS,
 } from '../../../shared/constants.js';
 import {
@@ -15,8 +17,10 @@ import {
 import type {
   BotActivity,
   BotDifficulty,
+  Card,
   ChatMessage,
   ClientToServerEvents,
+  GameModeId,
   GuessAction,
   HompimpaOrSuitChoice,
   RoomSummary,
@@ -34,6 +38,15 @@ import {
   pickBotThoughtMessage,
   planBotGuess,
 } from '../ai/botPlayer.js';
+import {
+  pickCapsaBotThoughtMessage,
+  planCapsaBotMove,
+} from '../ai/capsaBot.js';
+import {
+  applyCapsaPass,
+  applyCapsaPlay,
+  startCapsaGame,
+} from '../engine/capsaEngine.js';
 import {
   applyGuess,
   createInitialLobbyState,
@@ -131,7 +144,12 @@ export class RoomManager {
 
         const roomId = generateId('room');
         const roomCode = this.generateUniqueRoomCode();
-        const state = createInitialLobbyState(roomId, roomCode, 'classic');
+        const mode: GameModeId =
+          payload?.mode && (GAME_MODES as readonly string[]).includes(payload.mode)
+            ? payload.mode
+            : 'classic';
+        const modeLimits = GAME_MODE_META[mode];
+        const state = createInitialLobbyState(roomId, roomCode, mode);
 
         const playerId = generateId('player');
         const sessionToken = generateToken();
@@ -170,7 +188,7 @@ export class RoomManager {
 
         const initialBots = Math.max(
           0,
-          Math.min(Math.floor(payload?.initialBots ?? 0), MAX_PLAYERS - 1)
+          Math.min(Math.floor(payload?.initialBots ?? 0), modeLimits.maxPlayers - 1)
         );
         for (let i = 0; i < initialBots; i++) {
           this.appendBotToRoom(room);
@@ -235,8 +253,9 @@ export class RoomManager {
           return;
         }
 
-        if (room.state.players.length >= MAX_PLAYERS) {
-          cb({ ok: false, error: `Room sudah penuh (maksimal ${MAX_PLAYERS} pemain).` });
+        const maxPlayers = GAME_MODE_META[room.state.mode].maxPlayers;
+        if (room.state.players.length >= maxPlayers) {
+          cb({ ok: false, error: `Room sudah penuh (maksimal ${maxPlayers} pemain).` });
           return;
         }
 
@@ -424,8 +443,9 @@ export class RoomManager {
           cb({ ok: false, error: 'Bot hanya bisa ditambahkan saat di lobby.' });
           return;
         }
-        if (room.state.players.length >= MAX_PLAYERS) {
-          cb({ ok: false, error: `Maksimal ${MAX_PLAYERS} pemain dalam satu room.` });
+        const maxPlayers = GAME_MODE_META[room.state.mode].maxPlayers;
+        if (room.state.players.length >= maxPlayers) {
+          cb({ ok: false, error: `Maksimal ${maxPlayers} pemain dalam satu room.` });
           return;
         }
 
@@ -515,6 +535,39 @@ export class RoomManager {
       }
     });
 
+    socket.on('lobby:set_mode', (payload, cb) => {
+      try {
+        const { room, player } = this.requireRoomAndPlayer(socket);
+        this.requireHost(player);
+        if (room.state.phase !== 'lobby') {
+          cb({ ok: false, error: 'Mode permainan hanya bisa diubah saat di lobby.' });
+          return;
+        }
+        const mode = payload?.mode;
+        if (!mode || !(GAME_MODES as readonly string[]).includes(mode)) {
+          cb({ ok: false, error: 'Mode permainan tidak valid.' });
+          return;
+        }
+
+        const limits = GAME_MODE_META[mode];
+        if (room.state.players.length > limits.maxPlayers) {
+          cb({
+            ok: false,
+            error: `Mode ${limits.name} maksimal ${limits.maxPlayers} pemain. Hapus bot/pemain berlebih terlebih dahulu.`,
+          });
+          return;
+        }
+
+        room.state.mode = mode;
+        room.lastActivityAt = Date.now();
+        this.broadcastRoomState(room);
+        this.broadcastRoomList();
+        cb({ ok: true });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
     socket.on('game:start', (cb) => {
       try {
         const { room, player } = this.requireRoomAndPlayer(socket);
@@ -526,7 +579,7 @@ export class RoomManager {
 
         this.clearBotTimers(room);
         this.clearEventTimer(room);
-        room.state = startGame(room.state);
+        room.state = this.startRoomMatch(room.state);
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
         this.broadcastRoomList();
@@ -629,6 +682,78 @@ export class RoomManager {
       }
     });
 
+    socket.on('game:capsa_play', (payload, cb) => {
+      try {
+        const { room, player } = this.requireRoomAndPlayer(socket);
+        if (room.state.mode !== 'capsa_banting') {
+          cb({ ok: false, error: 'Aksi ini hanya tersedia pada mode Capsa Banting.' });
+          return;
+        }
+        if (room.idleTakeoverPlayerId === player.id) {
+          cb({
+            ok: false,
+            error: 'Bot sedang mengambil alih giliranmu karena tidak aktif.',
+          });
+          return;
+        }
+        const rawCards = payload?.cards;
+        if (
+          !Array.isArray(rawCards) ||
+          !rawCards.every(
+            (c): c is Card =>
+              Boolean(c) &&
+              typeof c === 'object' &&
+              (RANKS as readonly string[]).includes(c.rank) &&
+              (SUITS as readonly string[]).includes(c.suit)
+          )
+        ) {
+          cb({ ok: false, error: 'Format kartu yang dibanting tidak valid.' });
+          return;
+        }
+
+        const { state, combo } = applyCapsaPlay(room.state, player.id, rawCards);
+        room.state = state;
+        room.lastActivityAt = Date.now();
+        this.clearBotTimers(room);
+        this.broadcastRoomState(room);
+        if (room.state.phase === 'finished') {
+          this.broadcastRoomList();
+        } else {
+          this.scheduleBotActions(room, randomDelayMs(650, 950));
+        }
+        cb({ ok: true, combo });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
+    socket.on('game:capsa_pass', (cb) => {
+      try {
+        const { room, player } = this.requireRoomAndPlayer(socket);
+        if (room.state.mode !== 'capsa_banting') {
+          cb({ ok: false, error: 'Aksi ini hanya tersedia pada mode Capsa Banting.' });
+          return;
+        }
+        if (room.idleTakeoverPlayerId === player.id) {
+          cb({
+            ok: false,
+            error: 'Bot sedang mengambil alih giliranmu karena tidak aktif.',
+          });
+          return;
+        }
+
+        const { state } = applyCapsaPass(room.state, player.id);
+        room.state = state;
+        room.lastActivityAt = Date.now();
+        this.clearBotTimers(room);
+        this.broadcastRoomState(room);
+        this.scheduleBotActions(room, randomDelayMs(550, 850));
+        cb({ ok: true });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
     socket.on('game:play_again', (cb) => {
       try {
         const { room, player } = this.requireRoomAndPlayer(socket);
@@ -640,7 +765,7 @@ export class RoomManager {
 
         this.clearBotTimers(room);
         this.clearEventTimer(room);
-        room.state = startGame(room.state);
+        room.state = this.startRoomMatch(room.state);
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
         this.broadcastRoomList();
@@ -682,6 +807,7 @@ export class RoomManager {
           turnNumber: 0,
           activeEvent: null,
           lastEventTurn: 0,
+          capsa: null,
         };
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
@@ -730,11 +856,12 @@ export class RoomManager {
       summaries.push({
         roomId: room.id,
         roomCode: room.code,
+        mode: room.state.mode,
         hostName: host?.name ?? 'Host',
         playerCount: room.state.players.length,
         humanCount,
         botCount,
-        maxPlayers: MAX_PLAYERS,
+        maxPlayers: GAME_MODE_META[room.state.mode].maxPlayers,
         phase: room.state.phase,
       });
     }
@@ -841,6 +968,107 @@ export class RoomManager {
         current.id,
         this.serverUrls
       );
+
+      if (room.state.mode === 'capsa_banting') {
+        const isLeading = room.state.capsa?.tablePlay === null;
+        let capsaPlan: ReturnType<typeof planCapsaBotMove>;
+        try {
+          capsaPlan = planCapsaBotMove(initialSanitized, Math.random, botDifficulty);
+        } catch (err) {
+          console.error('[Capsa Bot Plan Error]', err);
+          return;
+        }
+
+        const startDelay = Math.max(300, extraDelayMs);
+        const readingDuration = randomDelayMs(450, 720);
+        const thinkingDuration =
+          capsaPlan.type === 'pass'
+            ? randomDelayMs(450, 750)
+            : capsaPlan.confidence === 'high'
+              ? randomDelayMs(550, 880)
+              : randomDelayMs(800, 1250);
+        const decidingDuration = randomDelayMs(360, 560);
+
+        this.scheduleTimer(room, startDelay, () => {
+          if (!isTurnStillValid()) return;
+          room.botActivity = {
+            playerId: current.id,
+            stage: 'reading',
+            message: pickCapsaBotThoughtMessage(
+              'reading',
+              capsaPlan,
+              isLeading,
+              Math.random,
+              botDifficulty
+            ),
+          };
+          this.broadcastRoomState(room);
+
+          this.scheduleTimer(room, readingDuration, () => {
+            if (!isTurnStillValid()) return;
+            room.botActivity = {
+              playerId: current.id,
+              stage: 'thinking',
+              message: pickCapsaBotThoughtMessage(
+                'thinking',
+                capsaPlan,
+                isLeading,
+                Math.random,
+                botDifficulty
+              ),
+            };
+            this.broadcastRoomState(room);
+
+            this.scheduleTimer(room, thinkingDuration, () => {
+              if (!isTurnStillValid()) return;
+              room.botActivity = {
+                playerId: current.id,
+                stage: 'deciding',
+                message: pickCapsaBotThoughtMessage(
+                  'deciding',
+                  capsaPlan,
+                  isLeading,
+                  Math.random,
+                  botDifficulty
+                ),
+              };
+              this.broadcastRoomState(room);
+
+              this.scheduleTimer(room, decidingDuration, () => {
+                if (!isTurnStillValid()) return;
+                try {
+                  room.botActivity = null;
+                  if (capsaPlan.type === 'play') {
+                    room.state = applyCapsaPlay(
+                      room.state,
+                      current.id,
+                      capsaPlan.cards
+                    ).state;
+                  } else {
+                    room.state = applyCapsaPass(room.state, current.id).state;
+                  }
+                  if (isIdleTakeover) {
+                    room.idleTakeoverPlayerId = null;
+                  }
+                  room.lastActivityAt = Date.now();
+                  this.broadcastRoomState(room);
+
+                  if (room.state.phase === 'finished') {
+                    this.broadcastRoomList();
+                  } else {
+                    this.scheduleBotActions(room, randomDelayMs(650, 950));
+                  }
+                } catch (err) {
+                  console.error('[Capsa Bot Move Error]', err);
+                }
+              });
+            });
+          });
+        });
+        this.broadcastRoomState(room);
+        return;
+      }
+
       let planned: ReturnType<typeof planBotGuess>;
       try {
         planned = planBotGuess(initialSanitized, Math.random, botDifficulty);
@@ -951,10 +1179,20 @@ export class RoomManager {
     }
   }
 
+  private startRoomMatch(state: ServerGameState): ServerGameState {
+    if (state.mode === 'capsa_banting') {
+      return startCapsaGame(state);
+    }
+    return startGame(state);
+  }
+
   private tryCreateMysteryEvent(
     room: RoomRecord,
     previousTurnPlayerId: string | null
   ): ServerGameState {
+    if (room.state.mode !== 'classic') {
+      return room.state;
+    }
     if (room.state.phase !== 'playing' || room.state.activeEvent) {
       return room.state;
     }

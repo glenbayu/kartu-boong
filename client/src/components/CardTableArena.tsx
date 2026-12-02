@@ -10,8 +10,10 @@ import {
   User,
   WifiOff,
 } from 'lucide-react';
+import type { CapsaHandSortMode } from '@shared/capsa';
 import { BOT_DIFFICULTY_META, SUIT_META } from '@shared/constants';
 import type {
+  Card,
   ClientGameState,
   GuessAction,
   HompimpaOrSuitChoice,
@@ -19,6 +21,8 @@ import type {
   Rank,
   Suit,
 } from '@shared/types';
+import { CapsaHandPanel } from './CapsaHandPanel';
+import { CapsaTableStage } from './CapsaTableStage';
 import { GuessBar } from './GuessBar';
 import { HandPanel } from './HandPanel';
 import { HompimpaModal } from './HompimpaModal';
@@ -38,12 +42,20 @@ interface CardTableArenaProps {
   selectedRank: Rank | null;
   selectedSuit: Suit | null;
   submittingGuess: boolean;
+  selectedCapsaKeys?: ReadonlySet<string>;
+  capsaSortMode?: CapsaHandSortMode;
+  submittingCapsa?: boolean;
   compactLandscape?: boolean;
   onSelectTarget: (targetId: string) => void;
   onSelectRank: (rank: Rank) => void;
   onSelectSuit: (suit: Suit) => void;
   onSubmitHompimpaChoice: (choice: HompimpaOrSuitChoice) => Promise<boolean>;
   onSubmitGuess: (action: GuessAction) => Promise<void>;
+  onToggleCapsaCard?: (card: Card) => void;
+  onClearCapsaSelection?: () => void;
+  onChangeCapsaSortMode?: (mode: CapsaHandSortMode) => void;
+  onPlayCapsa?: () => Promise<void>;
+  onPassCapsa?: () => Promise<void>;
 }
 
 interface SeatZones {
@@ -149,9 +161,16 @@ function OpponentSeatCard({
   compact = false,
   onSelectTarget,
 }: OpponentSeatCardProps) {
+  const isCapsa = state.mode === 'capsa_banting';
+  const capsaFinish = isCapsa
+    ? state.capsa?.finishOrder.find((f) => f.playerId === player.id) ?? null
+    : null;
+  const capsaPassed = isCapsa
+    ? Boolean(state.capsa?.passedPlayerIds.includes(player.id))
+    : false;
   const isCurrentTurn =
     state.phase === 'playing' && state.currentTurnPlayerId === player.id;
-  const isTargetable = isMyTurn && player.cardCount > 0;
+  const isTargetable = !isCapsa && isMyTurn && player.cardCount > 0;
   const isEmpty = player.cardCount === 0;
   const activeBotThought =
     state.botActivity?.playerId === player.id ? state.botActivity : null;
@@ -210,13 +229,25 @@ function OpponentSeatCard({
             )}
           </div>
 
-          <span
-            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-[#dccda9] bg-[#f4e8ca] px-1 py-0.5 text-[9px] font-extrabold text-[#6b4709] sm:px-1.5 sm:text-[10px]"
-            title={`${player.score} poin kwartet`}
-          >
-            <Trophy className="h-2.5 w-2.5 text-[#a67317]" />
-            {player.score}
-          </span>
+          {isCapsa ? (
+            capsaFinish && (
+              <span
+                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-[#b8862b] bg-[#f6e3b4] px-1.5 py-0.5 text-[9px] font-extrabold text-[#5c3a06] sm:text-[10px]"
+                title={`Juara #${capsaFinish.place}`}
+              >
+                <Trophy className="h-2.5 w-2.5 text-[#a67317]" />
+                #{capsaFinish.place}
+              </span>
+            )
+          ) : (
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 rounded border border-[#dccda9] bg-[#f4e8ca] px-1 py-0.5 text-[9px] font-extrabold text-[#6b4709] sm:px-1.5 sm:text-[10px]"
+              title={`${player.score} poin kwartet`}
+            >
+              <Trophy className="h-2.5 w-2.5 text-[#a67317]" />
+              {player.score}
+            </span>
+          )}
         </div>
 
         {/* Fixed-height Status Chip Row so seat card height never jumps! */}
@@ -227,35 +258,53 @@ function OpponentSeatCard({
               Giliran
             </span>
           )}
-          {isCurrentTurn && state.streakCount > 0 && (
+          {!isCapsa && isCurrentTurn && state.streakCount > 0 && (
             <span className="inline-flex items-center gap-0.5 rounded bg-[#b52b27] px-1 py-0.5 text-[9px] font-bold leading-none text-[#fffaf0]">
               <Flame className="h-2.5 w-2.5" />
               {state.streakCount}x
             </span>
           )}
-          {isSelected && (
+          {!isCapsa && isSelected && (
             <span className="rounded bg-[#b52b27] px-1 py-0.5 text-[9px] font-extrabold uppercase leading-none text-[#fffaf0]">
               Target
             </span>
           )}
-          {isEmpty && (
-            <span className="rounded bg-[#e5dac2] px-1 py-0.5 text-[9px] font-semibold leading-none text-[#6f624d]">
-              Habis
+          {isCapsa && capsaPassed && !isEmpty && (
+            <span className="rounded border border-[#c89635]/50 bg-[#efe2c4] px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none text-[#6e4a0c]">
+              Pass
             </span>
+          )}
+          {isCapsa && capsaFinish ? (
+            <span className="rounded bg-[#1f533b] px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none text-[#faf5ea]">
+              {capsaFinish.reason === 'dragon'
+                ? `Dragon #${capsaFinish.place}`
+                : `Juara #${capsaFinish.place}`}
+            </span>
+          ) : (
+            isEmpty && (
+              <span className="rounded bg-[#e5dac2] px-1 py-0.5 text-[9px] font-semibold leading-none text-[#6f624d]">
+                Habis
+              </span>
+            )
           )}
           {!player.isBot && !player.isConnected && (
             <span className="inline-flex items-center gap-0.5 text-[9px] font-bold leading-none text-[#b52b27]">
               <WifiOff className="h-2.5 w-2.5" /> Offline
             </span>
           )}
-          {!isCurrentTurn && !isSelected && !isEmpty && player.isBot && player.botDifficulty && (
-            <span
-              className="rounded border border-[#d6c8ad] bg-[#f4ecda] px-1 py-0.5 text-[9px] font-bold leading-none text-[#6a5c47]"
-              title={BOT_DIFFICULTY_META[player.botDifficulty].description}
-            >
-              {BOT_DIFFICULTY_META[player.botDifficulty].shortLabel}
-            </span>
-          )}
+          {!isCurrentTurn &&
+            !isSelected &&
+            !capsaPassed &&
+            !isEmpty &&
+            player.isBot &&
+            player.botDifficulty && (
+              <span
+                className="rounded border border-[#d6c8ad] bg-[#f4ecda] px-1 py-0.5 text-[9px] font-bold leading-none text-[#6a5c47]"
+                title={BOT_DIFFICULTY_META[player.botDifficulty].description}
+              >
+                {BOT_DIFFICULTY_META[player.botDifficulty].shortLabel}
+              </span>
+            )}
         </div>
 
         {/* Card Back Stack + Completed Ranks */}
@@ -274,7 +323,7 @@ function OpponentSeatCard({
             </span>
           </div>
 
-          {player.completedRanks.length > 0 && (
+          {!isCapsa && player.completedRanks.length > 0 && (
             <div className="flex flex-wrap justify-end gap-0.5">
               {player.completedRanks.slice(0, compact ? 2 : 3).map((rank) => (
                 <span
@@ -329,13 +378,22 @@ export function CardTableArena({
   selectedRank,
   selectedSuit,
   submittingGuess,
+  selectedCapsaKeys = new Set<string>(),
+  capsaSortMode = 'rank',
+  submittingCapsa = false,
   compactLandscape = false,
   onSelectTarget,
   onSelectRank,
   onSelectSuit,
   onSubmitHompimpaChoice,
   onSubmitGuess,
+  onToggleCapsaCard,
+  onClearCapsaSelection,
+  onChangeCapsaSortMode,
+  onPlayCapsa,
+  onPassCapsa,
 }: CardTableArenaProps) {
+  const isCapsa = state.mode === 'capsa_banting';
   const zones = useMemo(
     () => computeSeatZones(state.players, state.meId),
     [state.players, state.meId]
@@ -367,14 +425,24 @@ export function CardTableArena({
   }, []);
 
   useEffect(() => {
-    const isFreshDeal =
+    const isFreshClassicDeal =
+      state.mode === 'classic' &&
       state.phase === 'hompimpa' &&
       state.hompimpa !== null &&
       state.hompimpa.history.length === 0 &&
       state.hompimpa.submittedPlayerIds.length === 0 &&
       state.actionLog.length > 0;
 
-    if (!isFreshDeal || playedDealKeyRef.current === gameDealKey) {
+    const isFreshCapsaDeal =
+      state.mode === 'capsa_banting' &&
+      state.phase === 'playing' &&
+      state.turnNumber === 1 &&
+      state.capsa !== null &&
+      state.capsa.tablePlay === null &&
+      state.capsa.passedPlayerIds.length === 0 &&
+      state.actionLog.length > 0;
+
+    if ((!isFreshClassicDeal && !isFreshCapsaDeal) || playedDealKeyRef.current === gameDealKey) {
       return;
     }
 
@@ -411,7 +479,15 @@ export function CardTableArena({
     }, 3720);
 
     dealTimersRef.current.timeouts = [tShuffle, tDeal, tProgressStart, tDone];
-  }, [gameDealKey, state.phase, state.hompimpa, state.actionLog.length]);
+  }, [
+    gameDealKey,
+    state.mode,
+    state.phase,
+    state.hompimpa,
+    state.capsa,
+    state.turnNumber,
+    state.actionLog.length,
+  ]);
 
   const skipDealAnimation = () => {
     clearDealTimers();
@@ -601,7 +677,7 @@ export function CardTableArena({
           <div className="text-center text-[#f7eed8]">
             <div className="text-4xl tracking-[0.4em]">♠ ♥ ♦ ♣</div>
             <div className="font-display mt-1 text-2xl font-extrabold tracking-[0.25em] uppercase">
-              Kartu Boong
+              {isCapsa ? 'Capsa Banting' : 'Kartu Boong'}
             </div>
           </div>
         </div>
@@ -745,8 +821,14 @@ export function CardTableArena({
               {mobileOpponents.map((opp) => {
                 const isOppTurn =
                   state.phase === 'playing' && state.currentTurnPlayerId === opp.id;
-                const isTargetable = isMyTurn && opp.cardCount > 0;
-                const isSelected = isMyTurn && selectedTargetId === opp.id;
+                const isTargetable = !isCapsa && isMyTurn && opp.cardCount > 0;
+                const isSelected = !isCapsa && isMyTurn && selectedTargetId === opp.id;
+                const oppFinish = isCapsa
+                  ? state.capsa?.finishOrder.find((f) => f.playerId === opp.id) ?? null
+                  : null;
+                const oppPassed = isCapsa
+                  ? Boolean(state.capsa?.passedPlayerIds.includes(opp.id))
+                  : false;
                 return (
                   <button
                     key={opp.id}
@@ -767,9 +849,17 @@ export function CardTableArena({
                       <span className="truncate text-[10px] font-extrabold text-[#1f1a14]">
                         {opp.seatIndex + 1}. {opp.name}
                       </span>
-                      <span className="shrink-0 rounded bg-[#f4e8ca] px-1 text-[9px] font-extrabold text-[#6b4709]">
-                        ★{opp.score}
-                      </span>
+                      {isCapsa ? (
+                        oppFinish && (
+                          <span className="shrink-0 rounded bg-[#1f533b] px-1 text-[9px] font-extrabold text-[#faf5ea]">
+                            #{oppFinish.place}
+                          </span>
+                        )
+                      ) : (
+                        <span className="shrink-0 rounded bg-[#f4e8ca] px-1 text-[9px] font-extrabold text-[#6b4709]">
+                          ★{opp.score}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center justify-between text-[9px] text-[#6a5e4b]">
                       <span className="font-bold text-[#1f1a14]">
@@ -782,6 +872,10 @@ export function CardTableArena({
                       ) : isOppTurn ? (
                         <span className="rounded bg-[#f6e3b4] px-1 font-extrabold text-[#6b4608]">
                           GILIRAN
+                        </span>
+                      ) : oppPassed && opp.cardCount > 0 ? (
+                        <span className="rounded bg-[#efe2c4] px-1 font-extrabold text-[#6e4a0c]">
+                          PASS
                         </span>
                       ) : null}
                     </div>
@@ -957,6 +1051,20 @@ export function CardTableArena({
                     </p>
                   </div>
                 </div>
+              ) : isCapsa ? (
+                <CapsaTableStage
+                  state={state}
+                  selectedKeys={selectedCapsaKeys}
+                  submitting={submittingCapsa}
+                  compactLandscape={compactLandscape}
+                  onClearSelection={() => onClearCapsaSelection?.()}
+                  onPlayCards={async () => {
+                    await onPlayCapsa?.();
+                  }}
+                  onPassTurn={async () => {
+                    await onPassCapsa?.();
+                  }}
+                />
               ) : state.phase === 'hompimpa' ? (
                 <HompimpaModal
                   state={state}
@@ -1034,7 +1142,7 @@ export function CardTableArena({
                         Giliranmu
                       </span>
                     )}
-                    {isMyTurn && state.streakCount > 0 && (
+                    {!isCapsa && isMyTurn && state.streakCount > 0 && (
                       <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-[#b52b27]">
                         <Flame className="h-2.5 w-2.5" />
                         {state.streakCount}x
@@ -1042,17 +1150,43 @@ export function CardTableArena({
                     )}
                   </span>
 
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-lg border border-[#c89635]/50 bg-[#271a0a]/75 font-extrabold text-[#f3d488] ${
-                      compactLandscape ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
-                    }`}
-                  >
-                    <Trophy className="h-3 w-3 text-[#d6a23e]" />
-                    <span>{me.score} poin</span>
-                  </span>
+                  {isCapsa ? (
+                    (() => {
+                      const myFinish = state.capsa?.finishOrder.find(
+                        (f) => f.playerId === me.id
+                      );
+                      const isMePassed = Boolean(
+                        state.capsa?.passedPlayerIds.includes(me.id)
+                      );
+                      return (
+                        <>
+                          {myFinish && (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-[#c89635]/60 bg-[#f6e3b4] px-2.5 py-1 text-xs font-extrabold text-[#4b3105]">
+                              <Trophy className="h-3 w-3 text-[#a67317]" />
+                              <span>Juara #{myFinish.place}</span>
+                            </span>
+                          )}
+                          {isMePassed && me.cardCount > 0 && (
+                            <span className="rounded-lg border border-[#c89635]/50 bg-[#3a2a0f]/80 px-2 py-1 text-xs font-extrabold text-[#f4d78e]">
+                              PASS
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-lg border border-[#c89635]/50 bg-[#271a0a]/75 font-extrabold text-[#f3d488] ${
+                        compactLandscape ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs'
+                      }`}
+                    >
+                      <Trophy className="h-3 w-3 text-[#d6a23e]" />
+                      <span>{me.score} poin</span>
+                    </span>
+                  )}
                 </div>
 
-                {me.completedRanks.length > 0 && (
+                {!isCapsa && me.completedRanks.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
                     <span className="text-[10px] font-semibold text-[#c5d9cb]">
                       Kwartet:
@@ -1070,14 +1204,32 @@ export function CardTableArena({
               </div>
             )}
 
-            <HandPanel
-              hand={displayedMyHand}
-              canGuess={isMyTurn && !isAnimatingIntro}
-              isDealing={dealStage === 'deal'}
-              compactLandscape={compactLandscape}
-              selectedRank={selectedRank}
-              onSelectRank={onSelectRank}
-            />
+            {isCapsa ? (
+              <CapsaHandPanel
+                hand={displayedMyHand}
+                selectedKeys={selectedCapsaKeys}
+                isMyTurn={isMyTurn && !isAnimatingIntro}
+                isDealing={dealStage === 'deal'}
+                compactLandscape={compactLandscape}
+                mustIncludeCard={state.capsa?.mustIncludeCard ?? null}
+                finishPlace={
+                  state.capsa?.finishOrder.find((f) => f.playerId === state.meId)
+                    ?.place ?? null
+                }
+                sortMode={capsaSortMode}
+                onChangeSortMode={(mode) => onChangeCapsaSortMode?.(mode)}
+                onToggleCard={(card) => onToggleCapsaCard?.(card)}
+              />
+            ) : (
+              <HandPanel
+                hand={displayedMyHand}
+                canGuess={isMyTurn && !isAnimatingIntro}
+                isDealing={dealStage === 'deal'}
+                compactLandscape={compactLandscape}
+                selectedRank={selectedRank}
+                onSelectRank={onSelectRank}
+              />
+            )}
           </div>
         </div>
       </div>

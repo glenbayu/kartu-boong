@@ -3,8 +3,11 @@ import { io, type Socket } from 'socket.io-client';
 import type {
   AckResponse,
   BotDifficulty,
+  CapsaCombo,
+  Card,
   ClientGameState,
   ClientToServerEvents,
+  GameModeId,
   GuessAction,
   GuessResult,
   HompimpaOrSuitChoice,
@@ -72,17 +75,24 @@ export interface UseGameSocketReturn {
   error: string | null;
   clearError: () => void;
   refreshRooms: () => void;
-  createRoom: (playerName: string, initialBots?: number) => Promise<boolean>;
+  createRoom: (
+    playerName: string,
+    initialBots?: number,
+    mode?: GameModeId
+  ) => Promise<boolean>;
   joinRoom: (roomCode: string, playerName: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   kickOfflinePlayer: (playerId: string) => Promise<boolean>;
   addBot: (difficulty?: BotDifficulty) => Promise<boolean>;
   removeBot: (botId: string) => Promise<boolean>;
   setBotDifficulty: (difficulty: BotDifficulty, botId?: string) => Promise<boolean>;
+  setGameMode: (mode: GameModeId) => Promise<boolean>;
   startGame: () => Promise<boolean>;
   submitHompimpaChoice: (choice: HompimpaOrSuitChoice) => Promise<boolean>;
   submitGuess: (action: GuessAction) => Promise<GuessResult | null>;
   submitEventAnswer: (suit: Suit) => Promise<boolean>;
+  playCapsaCards: (cards: Card[]) => Promise<CapsaCombo | null>;
+  passCapsaTurn: () => Promise<boolean>;
   playAgain: () => Promise<boolean>;
   returnToLobby: () => Promise<boolean>;
   sendChat: (text: string) => Promise<boolean>;
@@ -212,7 +222,11 @@ export function useGameSocket(): UseGameSocketReturn {
   );
 
   const createRoom = useCallback(
-    (playerName: string, initialBots = 0): Promise<boolean> => {
+    (
+      playerName: string,
+      initialBots = 0,
+      mode: GameModeId = 'classic'
+    ): Promise<boolean> => {
       return new Promise((resolve) => {
         const socket = socketRef.current;
         if (!socket?.connected) {
@@ -221,7 +235,7 @@ export function useGameSocket(): UseGameSocketReturn {
           return;
         }
         saveStoredPlayerName(playerName.trim());
-        socket.emit('room:create', { playerName, initialBots }, (res) => {
+        socket.emit('room:create', { playerName, initialBots, mode }, (res) => {
           if (res.ok) {
             saveStoredSession(res.session);
             setGameState(res.state);
@@ -308,6 +322,12 @@ export function useGameSocket(): UseGameSocketReturn {
     [emitSimpleAck]
   );
 
+  const setGameMode = useCallback(
+    (mode: GameModeId) =>
+      emitSimpleAck((s, cb) => s.emit('lobby:set_mode', { mode }, cb)),
+    [emitSimpleAck]
+  );
+
   const startGame = useCallback(
     () => emitSimpleAck((s, cb) => s.emit('game:start', cb)),
     [emitSimpleAck]
@@ -345,6 +365,31 @@ export function useGameSocket(): UseGameSocketReturn {
     [emitSimpleAck]
   );
 
+  const playCapsaCards = useCallback((cards: Card[]): Promise<CapsaCombo | null> => {
+    return new Promise((resolve) => {
+      const socket = socketRef.current;
+      if (!socket?.connected) {
+        setError('Koneksi ke server terputus.');
+        resolve(null);
+        return;
+      }
+      socket.emit('game:capsa_play', { cards }, (res) => {
+        if (res.ok) {
+          setError(null);
+          resolve(res.combo);
+        } else {
+          setError(res.error);
+          resolve(null);
+        }
+      });
+    });
+  }, []);
+
+  const passCapsaTurn = useCallback(
+    () => emitSimpleAck((s, cb) => s.emit('game:capsa_pass', cb)),
+    [emitSimpleAck]
+  );
+
   const playAgain = useCallback(
     () => emitSimpleAck((s, cb) => s.emit('game:play_again', cb)),
     [emitSimpleAck]
@@ -377,10 +422,13 @@ export function useGameSocket(): UseGameSocketReturn {
     addBot,
     removeBot,
     setBotDifficulty,
+    setGameMode,
     startGame,
     submitHompimpaChoice,
     submitGuess,
     submitEventAnswer,
+    playCapsaCards,
+    passCapsaTurn,
     playAgain,
     returnToLobby,
     sendChat,

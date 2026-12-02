@@ -99,6 +99,7 @@ export function createInitialLobbyState(
     turnNumber: 0,
     activeEvent: null,
     lastEventTurn: 0,
+    capsa: null,
   };
 }
 
@@ -252,6 +253,7 @@ export function startGame(
       turnNumber: 0,
       activeEvent: null,
       lastEventTurn: 0,
+      capsa: null,
     };
   }
 
@@ -271,6 +273,7 @@ export function startGame(
     turnNumber: 0,
     activeEvent: null,
     lastEventTurn: 0,
+    capsa: null,
   };
 }
 

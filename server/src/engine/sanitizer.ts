@@ -1,7 +1,9 @@
+import { sortCapsaHand } from '../../../shared/capsa.js';
 import { DEFAULT_BOT_DIFFICULTY } from '../../../shared/constants.js';
 import type {
   BotActivity,
   BotDifficulty,
+  CapsaState,
   ChatMessage,
   ClientGameState,
   ClientHompimpaState,
@@ -82,13 +84,49 @@ export function sanitizeGameStateForPlayer(
     };
   }
 
+  let capsa: CapsaState | null = null;
+  if (state.capsa) {
+    capsa = {
+      tablePlay: state.capsa.tablePlay
+        ? {
+            ...state.capsa.tablePlay,
+            combo: {
+              ...state.capsa.tablePlay.combo,
+              cards: state.capsa.tablePlay.combo.cards.map((c) => ({ ...c })),
+            },
+          }
+        : null,
+      lastPlayPlayerId: state.capsa.lastPlayPlayerId,
+      passedPlayerIds: [...state.capsa.passedPlayerIds],
+      mustIncludeCard: state.capsa.mustIncludeCard
+        ? { ...state.capsa.mustIncludeCard }
+        : null,
+      trickNumber: state.capsa.trickNumber,
+      finishOrder: state.capsa.finishOrder.map((rec) => ({
+        playerId: rec.playerId,
+        place: rec.place,
+        reason: rec.reason,
+        ...(state.phase === 'finished' && rec.remainingCards
+          ? { remainingCards: rec.remainingCards.map((c) => ({ ...c })) }
+          : {}),
+      })),
+      dragonPlayerIds: [...state.capsa.dragonPlayerIds],
+    };
+  }
+
+  const sortedMyHand = viewer
+    ? state.mode === 'capsa_banting'
+      ? sortCapsaHand(viewer.hand, 'rank')
+      : sortHand(viewer.hand)
+    : [];
+
   return {
     roomId: state.roomId,
     roomCode: state.roomCode,
     mode: state.mode,
     phase: state.phase,
     meId: viewer?.id ?? null,
-    myHand: viewer ? sortHand(viewer.hand) : [],
+    myHand: sortedMyHand,
     players,
     completedSets: state.completedSets.map((set) => ({ ...set })),
     hompimpa,
@@ -99,7 +137,10 @@ export function sanitizeGameStateForPlayer(
     defaultBotDifficulty,
     chatMessages: chatMessages.map((msg) => ({ ...msg })),
     winnerIds: [...state.winnerIds],
-    actionLog: state.actionLog.map((entry) => ({ ...entry })),
+    actionLog: state.actionLog.map((entry) => ({
+      ...entry,
+      ...(entry.cards ? { cards: entry.cards.map((c) => ({ ...c })) } : {}),
+    })),
     turnNumber: state.turnNumber,
     activeEvent: state.activeEvent
       ? {
@@ -112,6 +153,7 @@ export function sanitizeGameStateForPlayer(
       : null,
     serverNow: Date.now(),
     idleTurnDeadlineAt,
+    capsa,
     serverUrls: {
       local: serverUrls.local,
       lan: [...serverUrls.lan],

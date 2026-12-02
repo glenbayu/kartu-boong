@@ -13,9 +13,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { SUITS, TOTAL_SETS } from '@shared/constants';
+import { capsaCardKey, type CapsaHandSortMode } from '@shared/capsa';
+import { GAME_MODE_META, SUITS, TOTAL_SETS } from '@shared/constants';
 import { isPlayerNameBanned } from '@shared/playerName';
-import type { GuessAction, Rank, Suit } from '@shared/types';
+import type { Card, GuessAction, Rank, Suit } from '@shared/types';
 import { CardTableArena } from './components/CardTableArena';
 import { GameOverScreen } from './components/GameOverScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -44,10 +45,13 @@ export default function App() {
     removeBot,
     kickOfflinePlayer,
     setBotDifficulty,
+    setGameMode,
     startGame,
     submitHompimpaChoice,
     submitGuess,
     submitEventAnswer,
+    playCapsaCards,
+    passCapsaTurn,
     playAgain,
     returnToLobby,
     sendChat,
@@ -58,6 +62,9 @@ export default function App() {
   const [rawRank, setRawRank] = useState<Rank | null>(null);
   const [rawSuit, setRawSuit] = useState<Suit | null>(null);
   const [submittingGuess, setSubmittingGuess] = useState(false);
+  const [rawCapsaKeys, setRawCapsaKeys] = useState<string[]>([]);
+  const [capsaSortMode, setCapsaSortMode] = useState<CapsaHandSortMode>('rank');
+  const [submittingCapsa, setSubmittingCapsa] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<'score' | 'log' | 'chat' | null>(null);
   const [seenMobileChats, setSeenMobileChats] = useState(0);
@@ -119,6 +126,55 @@ export default function App() {
     setSubmittingGuess(false);
     if (res) {
       setRawSuit(null);
+    }
+  };
+
+  // Prune selected Capsa cards whenever hand changes (after playing or new deal)
+  const selectedCapsaKeys = useMemo(() => {
+    if (!gameState || gameState.mode !== 'capsa_banting' || gameState.phase !== 'playing') {
+      return new Set<string>();
+    }
+    const owned = new Set(gameState.myHand.map(capsaCardKey));
+    return new Set(rawCapsaKeys.filter((k) => owned.has(k)));
+  }, [gameState, rawCapsaKeys]);
+
+  const handleToggleCapsaCard = (card: Card) => {
+    const key = capsaCardKey(card);
+    setRawCapsaKeys((prev) => {
+      if (prev.includes(key)) {
+        return prev.filter((k) => k !== key);
+      }
+      if (prev.length >= 5) {
+        return prev;
+      }
+      return [...prev, key];
+    });
+  };
+
+  const handleClearCapsaSelection = () => {
+    setRawCapsaKeys([]);
+  };
+
+  const handlePlayCapsa = async () => {
+    if (!gameState || selectedCapsaKeys.size === 0) return;
+    const cardsToPlay = gameState.myHand.filter((c) =>
+      selectedCapsaKeys.has(capsaCardKey(c))
+    );
+    if (cardsToPlay.length === 0) return;
+    setSubmittingCapsa(true);
+    const combo = await playCapsaCards(cardsToPlay);
+    setSubmittingCapsa(false);
+    if (combo) {
+      setRawCapsaKeys([]);
+    }
+  };
+
+  const handlePassCapsa = async () => {
+    setSubmittingCapsa(true);
+    const ok = await passCapsaTurn();
+    setSubmittingCapsa(false);
+    if (ok) {
+      setRawCapsaKeys([]);
     }
   };
 
@@ -229,6 +285,7 @@ export default function App() {
           onRemoveBot={removeBot}
           onKickOfflinePlayer={kickOfflinePlayer}
           onSetBotDifficulty={setBotDifficulty}
+          onSetGameMode={setGameMode}
           onStartGame={startGame}
           onLeaveRoom={leaveRoom}
           onSendChat={sendChat}
@@ -253,6 +310,8 @@ export default function App() {
   } else {
     const me = gameState.players.find((p) => p.id === gameState.meId);
     const compact = viewport.isCompactLandscape;
+    const isCapsa = gameState.mode === 'capsa_banting';
+    const modeMeta = GAME_MODE_META[gameState.mode];
 
     content = (
       <div
@@ -278,15 +337,17 @@ export default function App() {
                 }`}
               >
                 <span className="text-[#dfc382]">♠</span>
-                <span className="truncate">Kartu Boong</span>
+                <span className="truncate">{modeMeta.name}</span>
               </div>
               <span className="rounded border border-[#b89352]/55 bg-[#29170d] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#f3d99d] sm:px-2 sm:text-xs">
                 {gameState.roomCode}
               </span>
               <span className="hidden rounded border border-[#6e4c30] bg-[#2f1a0e] px-2 py-0.5 text-xs font-semibold text-[#e6d7ba] md:inline-block">
-                {gameState.phase === 'hompimpa'
-                  ? 'Fase Hompimpa'
-                  : `Giliran #${gameState.turnNumber}`}
+                {isCapsa
+                  ? `Putaran #${gameState.capsa?.trickNumber ?? 1} • Giliran #${gameState.turnNumber}`
+                  : gameState.phase === 'hompimpa'
+                    ? 'Fase Hompimpa'
+                    : `Giliran #${gameState.turnNumber}`}
               </span>
             </div>
 
@@ -302,11 +363,13 @@ export default function App() {
                     ? 'border-[#d6a23e] bg-[#c89635] text-[#211608]'
                     : 'border-[#7c5636] bg-[#2a170c] text-[#f3d99d]'
                 }`}
-                title="Buka Buku Skor"
+                title={isCapsa ? 'Buka Status Meja' : 'Buka Buku Skor'}
               >
                 <Trophy className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 <span>
-                  {gameState.completedSets.length}/{TOTAL_SETS}
+                  {isCapsa
+                    ? `${gameState.capsa?.finishOrder.length ?? 0}/3`
+                    : `${gameState.completedSets.length}/${TOTAL_SETS}`}
                 </span>
               </button>
 
@@ -355,7 +418,7 @@ export default function App() {
                   <span className="font-bold">{me.name}</span>
                   <span className="text-[#8a6a4a]">•</span>
                   <span className="font-extrabold text-[#f0cc78]">
-                    {me.score} poin
+                    {isCapsa ? `${me.cardCount} kartu` : `${me.score} poin`}
                   </span>
                 </div>
               )}
@@ -416,12 +479,20 @@ export default function App() {
               selectedRank={selectedRank}
               selectedSuit={selectedSuit}
               submittingGuess={submittingGuess}
+              selectedCapsaKeys={selectedCapsaKeys}
+              capsaSortMode={capsaSortMode}
+              submittingCapsa={submittingCapsa}
               compactLandscape={compact}
               onSelectTarget={setRawTargetId}
               onSelectRank={handleSelectRank}
               onSelectSuit={setRawSuit}
               onSubmitHompimpaChoice={submitHompimpaChoice}
               onSubmitGuess={handleSubmitGuess}
+              onToggleCapsaCard={handleToggleCapsaCard}
+              onClearCapsaSelection={handleClearCapsaSelection}
+              onChangeCapsaSortMode={setCapsaSortMode}
+              onPlayCapsa={handlePlayCapsa}
+              onPassCapsa={handlePassCapsa}
             />
           </div>
 

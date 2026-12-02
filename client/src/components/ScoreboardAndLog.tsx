@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  Flame,
   MessageSquare,
   Sparkles,
   Trophy,
@@ -76,7 +77,19 @@ export function ScoreboardAndLog({
       ? 0
       : Math.max(0, state.chatMessages.length - seenChatCount);
 
+  const isCapsa = state.mode === 'capsa_banting';
+  const capsaFinishMap = new Map(
+    (state.capsa?.finishOrder ?? []).map((f) => [f.playerId, f])
+  );
+
   const sortedPlayers = [...state.players].sort((a, b) => {
+    if (isCapsa) {
+      const fa = capsaFinishMap.get(a.id)?.place ?? 99;
+      const fb = capsaFinishMap.get(b.id)?.place ?? 99;
+      if (fa !== fb) return fa - fb;
+      if (a.cardCount !== b.cardCount) return a.cardCount - b.cardCount;
+      return a.seatIndex - b.seatIndex;
+    }
     if (b.score !== a.score) return b.score - a.score;
     return a.seatIndex - b.seatIndex;
   });
@@ -107,27 +120,34 @@ export function ScoreboardAndLog({
   const effectiveTab: FeedTab =
     section === 'log' ? 'log' : section === 'chat' ? 'chat' : activeTab;
 
-  const guessCount = state.actionLog.filter(
-    (e) =>
-      e.type === 'guess_hit' ||
-      e.type === 'guess_miss' ||
-      e.type === 'event_hit' ||
-      e.type === 'event_miss' ||
-      e.type === 'quartet_completed' ||
-      e.type === 'deal_quartet'
+  const guessCount = state.actionLog.filter((e) =>
+    isCapsa
+      ? e.type === 'capsa_play' ||
+        e.type === 'capsa_bomb' ||
+        e.type === 'capsa_dragon' ||
+        e.type === 'capsa_finish'
+      : e.type === 'guess_hit' ||
+        e.type === 'guess_miss' ||
+        e.type === 'event_hit' ||
+        e.type === 'event_miss' ||
+        e.type === 'quartet_completed' ||
+        e.type === 'deal_quartet'
   ).length;
 
   const filteredEntries = state.actionLog
     .filter((entry) => {
       if (filter === 'guesses') {
-        return (
-          entry.type === 'guess_hit' ||
-          entry.type === 'guess_miss' ||
-          entry.type === 'event_hit' ||
-          entry.type === 'event_miss' ||
-          entry.type === 'quartet_completed' ||
-          entry.type === 'deal_quartet'
-        );
+        return isCapsa
+          ? entry.type === 'capsa_play' ||
+              entry.type === 'capsa_bomb' ||
+              entry.type === 'capsa_dragon' ||
+              entry.type === 'capsa_finish'
+          : entry.type === 'guess_hit' ||
+              entry.type === 'guess_miss' ||
+              entry.type === 'event_hit' ||
+              entry.type === 'event_miss' ||
+              entry.type === 'quartet_completed' ||
+              entry.type === 'deal_quartet';
       }
       return true;
     })
@@ -135,6 +155,83 @@ export function ScoreboardAndLog({
     .reverse();
 
   const renderLogRow = (entry: ActionLogEntry) => {
+    if (
+      (entry.type === 'capsa_play' ||
+        entry.type === 'capsa_bomb' ||
+        entry.type === 'capsa_dragon') &&
+      entry.cards &&
+      entry.cards.length > 0
+    ) {
+      const isBomb = entry.type === 'capsa_bomb';
+      const isDragon = entry.type === 'capsa_dragon';
+      return (
+        <div
+          key={entry.id}
+          className={`flex flex-col gap-1 px-3 py-2 text-xs ${
+            isBomb
+              ? 'bg-[#faecea]'
+              : isDragon
+                ? 'bg-[#fbf1d6]'
+                : 'bg-[#fffdf7]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-extrabold text-[#1f1a14]">
+              {nameOf(entry.actorId)}
+            </span>
+            {entry.comboLabel && (
+              <span
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                  isBomb
+                    ? 'bg-[#b52b27] text-[#fffaf0]'
+                    : isDragon
+                      ? 'bg-[#c89635] text-[#211608]'
+                      : 'bg-[#eef7f1] text-[#174630]'
+                }`}
+              >
+                {isBomb && <Flame className="h-2.5 w-2.5" />}
+                {entry.comboLabel}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {entry.cards.slice(0, isDragon ? 13 : 5).map((card) => (
+              <MiniCardTag
+                key={`${card.rank}-${card.suit}`}
+                rank={card.rank}
+                suit={card.suit}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (entry.type === 'capsa_finish') {
+      return (
+        <div
+          key={entry.id}
+          className="flex items-center gap-1.5 bg-[#fbf1d6] px-3 py-2 text-xs font-bold text-[#4d3206]"
+        >
+          <Trophy className="h-3.5 w-3.5 shrink-0 text-[#b47c18]" />
+          <span>{entry.message}</span>
+        </div>
+      );
+    }
+
+    if (entry.type === 'capsa_pass') {
+      return (
+        <div
+          key={entry.id}
+          className="flex items-center justify-between gap-2 bg-[#faf6ec]/70 px-3 py-1.5 text-[11px] text-[#6b5e4a]"
+        >
+          <span className="truncate font-semibold">{nameOf(entry.actorId)}</span>
+          <span className="rounded border border-[#d6c8ad] bg-[#f4ecda] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#6e4a0c]">
+            Pass
+          </span>
+        </div>
+      );
+    }
     if (
       (entry.type === 'guess_hit' ||
         entry.type === 'guess_miss' ||
@@ -252,11 +349,13 @@ export function ScoreboardAndLog({
             <div className="flex items-center gap-1.5">
               <Trophy className="h-4 w-4 text-[#a67317]" />
               <h2 className="font-display text-sm font-extrabold text-[#1f1a14]">
-                Buku Skor
+                {isCapsa ? 'Status Meja' : 'Buku Skor'}
               </h2>
             </div>
             <span className="font-mono text-[11px] font-bold text-[#6a5c47]">
-              {state.completedSets.length}/{TOTAL_SETS} Set
+              {isCapsa
+                ? `Putaran #${state.capsa?.trickNumber ?? 1}`
+                : `${state.completedSets.length}/${TOTAL_SETS} Set`}
             </span>
           </div>
 
@@ -265,102 +364,125 @@ export function ScoreboardAndLog({
             <div
               className="h-full bg-[#1f533b] transition-all duration-300"
               style={{
-                width: `${Math.round((state.completedSets.length / TOTAL_SETS) * 100)}%`,
+                width: isCapsa
+                  ? `${Math.min(100, Math.round(((state.capsa?.finishOrder.length ?? 0) / 3) * 100))}%`
+                  : `${Math.round((state.completedSets.length / TOTAL_SETS) * 100)}%`,
               }}
             />
           </div>
 
           {/* Ruled Score Rows */}
           <div className="divide-y divide-[#e3d7c0] rounded-xl border border-[#d7c9af] bg-[#fffdf7]">
-            {sortedPlayers.map((player, index) => (
-              <div
-                key={player.id}
-                className={`flex items-center justify-between px-2.5 py-1.5 text-xs ${
-                  player.id === state.meId ? 'bg-[#eef7f1]' : ''
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="w-4 font-mono text-[11px] font-bold text-[#8a7c65]">
-                    {index + 1}.
-                  </span>
-                  <span className="truncate font-bold text-[#1f1a14]">
-                    {player.name}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-[11px] text-[#7c6e58]">
-                    {player.cardCount} kartu
-                  </span>
-                  <span className="min-w-6 rounded border border-[#d8c499] bg-[#f7ebd0] px-1.5 py-0.5 text-center font-display text-xs font-extrabold leading-none text-[#6b4608]">
-                    {player.score}
-                  </span>
-                  {isHost &&
-                    (state.phase === 'playing' || state.phase === 'hompimpa') &&
-                    !player.isBot &&
-                    !player.isConnected && (
-                      <button
-                        type="button"
-                        disabled={
-                          kickingPlayerId !== null ||
-                          offlineKickSecondsRemaining(
-                            player.disconnectedAt,
-                            clockNow
-                          ) > 0
-                        }
-                        onClick={() =>
-                          void handleKickOfflinePlayer(player.id, player.name)
-                        }
-                        className="rounded border border-[#b52b27]/35 px-1.5 py-0.5 text-[9px] font-extrabold text-[#9b221e] hover:bg-[#faecea] disabled:cursor-wait disabled:opacity-40"
-                        title="Kick pemain yang offline lebih dari 1 menit"
-                      >
-                        {kickingPlayerId === player.id
-                          ? '...'
-                          : offlineKickSecondsRemaining(
-                                player.disconnectedAt,
-                                clockNow
-                              ) > 0
-                            ? formatOfflineKickCountdown(
-                                offlineKickSecondsRemaining(
+            {sortedPlayers.map((player, index) => {
+              const capsaFin = isCapsa ? capsaFinishMap.get(player.id) : undefined;
+              const capsaPassed =
+                isCapsa &&
+                Boolean(state.capsa?.passedPlayerIds.includes(player.id)) &&
+                player.cardCount > 0;
+              return (
+                <div
+                  key={player.id}
+                  className={`flex items-center justify-between px-2.5 py-1.5 text-xs ${
+                    player.id === state.meId ? 'bg-[#eef7f1]' : ''
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="w-4 font-mono text-[11px] font-bold text-[#8a7c65]">
+                      {index + 1}.
+                    </span>
+                    <span className="truncate font-bold text-[#1f1a14]">
+                      {player.name}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-[11px] text-[#7c6e58]">
+                      {player.cardCount} kartu
+                    </span>
+                    {isCapsa ? (
+                      capsaFin ? (
+                        <span className="rounded bg-[#1f533b] px-1.5 py-0.5 text-[10px] font-extrabold text-[#faf5ea]">
+                          #{capsaFin.place}
+                        </span>
+                      ) : capsaPassed ? (
+                        <span className="rounded border border-[#d8c499] bg-[#f7ebd0] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#6b4608]">
+                          Pass
+                        </span>
+                      ) : null
+                    ) : (
+                      <span className="min-w-6 rounded border border-[#d8c499] bg-[#f7ebd0] px-1.5 py-0.5 text-center font-display text-xs font-extrabold leading-none text-[#6b4608]">
+                        {player.score}
+                      </span>
+                    )}
+                    {isHost &&
+                      (state.phase === 'playing' || state.phase === 'hompimpa') &&
+                      !player.isBot &&
+                      !player.isConnected && (
+                        <button
+                          type="button"
+                          disabled={
+                            kickingPlayerId !== null ||
+                            offlineKickSecondsRemaining(
+                              player.disconnectedAt,
+                              clockNow
+                            ) > 0
+                          }
+                          onClick={() =>
+                            void handleKickOfflinePlayer(player.id, player.name)
+                          }
+                          className="rounded border border-[#b52b27]/35 px-1.5 py-0.5 text-[9px] font-extrabold text-[#9b221e] hover:bg-[#faecea] disabled:cursor-wait disabled:opacity-40"
+                          title="Kick pemain yang offline lebih dari 1 menit"
+                        >
+                          {kickingPlayerId === player.id
+                            ? '...'
+                            : offlineKickSecondsRemaining(
                                   player.disconnectedAt,
                                   clockNow
+                                ) > 0
+                              ? formatOfflineKickCountdown(
+                                  offlineKickSecondsRemaining(
+                                    player.disconnectedAt,
+                                    clockNow
+                                  )
                                 )
-                              )
-                            : 'Kick'}
-                      </button>
-                    )}
+                              : 'Kick'}
+                        </button>
+                      )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* 13 Quartets Grid */}
-          <div className="mt-2.5 border-t border-[#dfd3bc] pt-2">
-            <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6a5c47]">
-              Status 13 Kwartet
-            </p>
-            <div className="grid grid-cols-7 gap-1">
-              {RANKS.map((rank) => {
-                const ownerId = completedByRank.get(rank);
-                return (
-                  <div
-                    key={rank}
-                    title={
-                      ownerId
-                        ? `Kwartet ${rank} diselesaikan oleh ${nameOf(ownerId)}`
-                        : `Kwartet ${rank} masih beredar`
-                    }
-                    className={`flex h-6 items-center justify-center rounded border font-display text-[11px] font-bold ${
-                      ownerId
-                        ? 'border-[#b8862b] bg-[#f6e3b4] text-[#5c3a06]'
-                        : 'border-[#ddd0b8] bg-[#efe5cf]/70 text-[#9c8e78]'
-                    }`}
-                  >
-                    {rank}
-                  </div>
-                );
-              })}
+          {/* 13 Quartets Grid (Classic only) */}
+          {!isCapsa && (
+            <div className="mt-2.5 border-t border-[#dfd3bc] pt-2">
+              <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#6a5c47]">
+                Status 13 Kwartet
+              </p>
+              <div className="grid grid-cols-7 gap-1">
+                {RANKS.map((rank) => {
+                  const ownerId = completedByRank.get(rank);
+                  return (
+                    <div
+                      key={rank}
+                      title={
+                        ownerId
+                          ? `Kwartet ${rank} diselesaikan oleh ${nameOf(ownerId)}`
+                          : `Kwartet ${rank} masih beredar`
+                      }
+                      className={`flex h-6 items-center justify-center rounded border font-display text-[11px] font-bold ${
+                        ownerId
+                          ? 'border-[#b8862b] bg-[#f6e3b4] text-[#5c3a06]'
+                          : 'border-[#ddd0b8] bg-[#efe5cf]/70 text-[#9c8e78]'
+                      }`}
+                    >
+                      {rank}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </section>
       )}
 
@@ -449,7 +571,7 @@ export function ScoreboardAndLog({
                         : 'text-[#6e604a]'
                     }`}
                   >
-                    Tebakan ({guessCount})
+                    {isCapsa ? 'Banting' : 'Tebakan'} ({guessCount})
                   </button>
                 </div>
               )}
@@ -481,7 +603,7 @@ export function ScoreboardAndLog({
                           : 'text-[#6e604a] hover:text-[#1f1a14]'
                       }`}
                     >
-                      Tebakan ({guessCount})
+                      {isCapsa ? 'Banting' : 'Tebakan'} ({guessCount})
                     </button>
                   </div>
                   <span className="text-[10px] font-medium text-[#8a7c65]">
@@ -508,9 +630,11 @@ export function ScoreboardAndLog({
                 )}
               </div>
 
-              <p className="mt-1.5 shrink-0 text-[10px] font-medium text-[#8a7c65]">
-                Catatan hanya menyimpan {MAX_GUESS_LOG_ENTRIES} tebakan terakhir.
-              </p>
+              {!isCapsa && (
+                <p className="mt-1.5 shrink-0 text-[10px] font-medium text-[#8a7c65]">
+                  Catatan hanya menyimpan {MAX_GUESS_LOG_ENTRIES} tebakan terakhir.
+                </p>
+              )}
             </div>
           ) : (
             <ChatPanel
