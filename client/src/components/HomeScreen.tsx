@@ -530,18 +530,20 @@ export function HomeScreen({
                   Simbol tidak diadu — untuk menimpa wajib pakai angka yang lebih tinggi (7 tidak bisa ditimpa 7 lagi).
                 </p>
                 <p>
-                  <strong className="text-[#f5eedc]">2. Pembuka 3♦ &amp; Dragon:</strong>{' '}
-                  Tanpa Hompimpa — pemilik 3♦ jalan pertama dan wajib menyertakan 3♦. Jika langsung
-                  dapat 13 angka lengkap 3–2 (<strong>Dragon</strong>), otomatis langsung Juara #1!
+                  <strong className="text-[#f5eedc]">2. Buang Kartu 3, 3♠ Waru &amp; Dragon:</strong>{' '}
+                  Di awal main semua pemain wajib mengeluarkan semua kartu angka 3 lebih dulu, lalu
+                  pemilik <strong>3♠ (Waru)</strong> bebas jalan duluan. Jika langsung dapat 13 angka
+                  lengkap 3–2 (<strong>Dragon</strong>), otomatis langsung Juara #1!
                 </p>
                 <p>
                   <strong className="text-[#f5eedc]">3. Kombo &amp; 5-Kartu:</strong>{' '}
                   Boleh main Single, Pair, Triple, atau 5-kartu (<strong>Full House &lt; Four of a Kind + 1 &lt; Seri Satu Simbol</strong> 5 angka urut 3–A tanpa 2). Flush acak &amp; Straight campur simbol tidak sah.
                 </p>
                 <p>
-                  <strong className="text-[#f5eedc]">4. Bom &amp; Peringkat 1–4:</strong>{' '}
+                  <strong className="text-[#f5eedc]">4. Bom, Kartu 2 &amp; Peringkat 1–4:</strong>{' '}
                   Single 2 simbol apa saja <strong>hanya bisa dipotong Bom 4 kartu kembar</strong>.
-                  Sekali Pass menunggu putaran reset. Main lanjut sampai tersisa 1 pemain (#1 s/d #4).
+                  Pemain <strong>dilarang menyisakan kartu 2 terakhir</strong> atau habis hanya dengan
+                  kartu 2 (kombo 5-kartu penutup yang mengandung 2 tetap boleh). Main lanjut sampai tersisa 1 pemain (#1 s/d #4).
                 </p>
               </div>
             ) : (

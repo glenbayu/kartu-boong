@@ -9,7 +9,9 @@ import {
   Trophy,
 } from 'lucide-react';
 import {
+  capsaCardEquals,
   capsaCardKey,
+  CAPSA_STARTING_CARD,
   evaluateCapsaCombo,
   validateCapsaMove,
 } from '@shared/capsa';
@@ -24,6 +26,7 @@ interface CapsaTableStageProps {
   onClearSelection: () => void;
   onPlayCards: () => Promise<void>;
   onPassTurn: () => Promise<void>;
+  onDiscardThrees: () => Promise<void>;
 }
 
 function TableCardMini({
@@ -88,6 +91,7 @@ export function CapsaTableStage({
   onClearSelection,
   onPlayCards,
   onPassTurn,
+  onDiscardThrees,
 }: CapsaTableStageProps) {
   const capsa = state.capsa;
   const isMyTurn =
@@ -151,6 +155,199 @@ export function CapsaTableStage({
           .padStart(2, '0')}`;
 
   if (!capsa) return null;
+
+  if (capsa.openingThrees) {
+    const opening = capsa.openingThrees;
+    const myThrees = state.myHand.filter((c) => c.rank === '3');
+    const isMePending = Boolean(
+      state.meId && opening.pendingPlayerIds.includes(state.meId)
+    );
+    const activePlayers = state.players.filter(
+      (p) => !capsa.dragonPlayerIds.includes(p.id)
+    );
+    const allDroppedCards = opening.drops.flatMap((d) =>
+      d.cards.map((card) => ({ playerId: d.playerId, card }))
+    );
+
+    if (compactLandscape) {
+      return (
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 rounded-xl border border-[#c89635]/60 bg-[#123626]/90 px-2.5 py-1.5 shadow-sm">
+            {allDroppedCards.length > 0 ? (
+              <div className="flex items-center -space-x-2">
+                {allDroppedCards.map(({ card }) => (
+                  <TableCardMini
+                    key={capsaCardKey(card)}
+                    card={card}
+                    isBomb={capsaCardEquals(card, CAPSA_STARTING_CARD)}
+                    compact
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="px-1 py-2 text-left">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#dfc382]">
+                  Buang Angka 3
+                </p>
+                <p className="text-[11px] font-bold text-[#faf5ea]">
+                  Pemegang 3♠ jalan duluan
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="paper-sheet flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border-2 border-[#c89635] px-2.5 py-1.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase text-[#7a5310]">
+                  Fase Pembukaan
+                </span>
+                {idleCountdown && (
+                  <span className="rounded bg-[#faecea] px-1.5 py-0.5 text-[9px] font-extrabold text-[#8f1d1d]">
+                    {idleCountdown}
+                  </span>
+                )}
+              </div>
+              <p className="truncate text-[11px] font-bold text-[#1f1a14]">
+                {isMePending
+                  ? `Keluarkan ${myThrees.map((c) => formatCardShort(c.rank, c.suit)).join(' ')}`
+                  : myThrees.length === 0 && !opening.drops.some((d) => d.playerId === state.meId)
+                    ? 'Tidak punya angka 3 — menunggu pemain lain...'
+                    : 'Angka 3 kamu sudah turun — menunggu pemain lain...'}
+              </p>
+            </div>
+
+            {isMePending && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void onDiscardThrees()}
+                className="btn-crimson inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-3 py-1 text-xs font-extrabold disabled:opacity-50"
+              >
+                <Send className="h-3 w-3" />
+                <span>
+                  {submitting
+                    ? '...'
+                    : `Keluarkan Semua 3 (${myThrees.map((c) => formatCardShort(c.rank, c.suit)).join(' ')})`}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
+        <div className="relative flex flex-col items-center justify-center rounded-2xl border border-[#c89635]/65 bg-[#123827]/88 px-3 py-3.5 text-center text-[#f4ecda] shadow-md sm:px-5 sm:py-4">
+          <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1 rounded border border-[#c89635]/55 bg-[#102c1f]/90 px-2.5 py-0.5 text-[#f3d99d]">
+              <Sparkles className="h-3 w-3 text-[#dfc382]" />
+              Pembukaan • Buang Angka 3
+            </span>
+            {idleCountdown && (
+              <span className="rounded border border-[#e0524c]/50 bg-[#3a1514]/80 px-2 py-0.5 text-[#fbd4cf]">
+                Otomatis {idleCountdown}
+              </span>
+            )}
+          </div>
+
+          <p className="max-w-md text-xs text-[#d6e6dc]">
+            Semua pemain menurunkan angka 3 terlebih dahulu. Pemegang{' '}
+            <strong className="text-[#f6e3b4]">3♠ (Waru)</strong> bebas membuka Putaran #1!
+          </p>
+
+          {allDroppedCards.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {allDroppedCards.map(({ playerId, card }) => {
+                const owner = state.players.find((p) => p.id === playerId);
+                const isThreeSpades = capsaCardEquals(card, CAPSA_STARTING_CARD);
+                return (
+                  <div key={capsaCardKey(card)} className="flex flex-col items-center gap-1">
+                    <TableCardMini card={card} isBomb={isThreeSpades} compact={false} />
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
+                        isThreeSpades
+                          ? 'bg-[#c89635] text-[#211608]'
+                          : 'bg-[#102c1f]/90 text-[#d8e6dd]'
+                      }`}
+                    >
+                      {owner?.name ?? '-'}
+                      {isThreeSpades ? ' • Jalan Duluan' : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+            {activePlayers.map((p) => {
+              const isPending = opening.pendingPlayerIds.includes(p.id);
+              const dropped = opening.drops.find((d) => d.playerId === p.id);
+              return (
+                <span
+                  key={p.id}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                    isPending
+                      ? 'border-[#c89635]/50 bg-[#2a1f0b]/80 text-[#f3d99d]'
+                      : 'border-[#3d8b65]/60 bg-[#184a34] text-[#d9f2e4]'
+                  }`}
+                >
+                  <span>{isPending ? '…' : '✓'}</span>
+                  <span>
+                    {p.name}
+                    {dropped
+                      ? ` (${dropped.cards.map((c) => formatCardShort(c.rank, c.suit)).join(' ')})`
+                      : isPending
+                        ? ' (Menunggu 3)'
+                        : ' (Tanpa 3)'}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+
+        <section className="paper-sheet rounded-2xl border-2 border-[#c89635] p-3">
+          {isMePending ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold text-[#1f1a14] sm:text-sm">
+                  Kamu memegang kartu angka 3!
+                </p>
+                <p className="text-[11px] text-[#6a5c47]">
+                  Turunkan semua angka 3 di tanganmu sebelum Putaran #1 dimulai.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void onDiscardThrees()}
+                className="btn-crimson inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>
+                  {submitting
+                    ? 'Mengirim...'
+                    : `Keluarkan Semua 3 (${myThrees.map((c) => formatCardShort(c.rank, c.suit)).join(' ')})`}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs font-bold text-[#4b4030]">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#b47c18]" />
+              <span>
+                {opening.drops.some((d) => d.playerId === state.meId)
+                  ? 'Angka 3 milikmu sudah diturunkan. Menunggu pemain lain...'
+                  : 'Kamu tidak memegang angka 3. Menunggu pemain lain menurunkan angka 3...'}
+              </span>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   const tablePlay = capsa.tablePlay;
   const tableOwner = tablePlay

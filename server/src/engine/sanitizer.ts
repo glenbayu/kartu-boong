@@ -111,6 +111,16 @@ export function sanitizeGameStateForPlayer(
           : {}),
       })),
       dragonPlayerIds: [...state.capsa.dragonPlayerIds],
+      openingThrees: state.capsa.openingThrees
+        ? {
+            pendingPlayerIds: [...state.capsa.openingThrees.pendingPlayerIds],
+            drops: state.capsa.openingThrees.drops.map((d) => ({
+              playerId: d.playerId,
+              cards: d.cards.map((c) => ({ ...c })),
+              timestamp: d.timestamp,
+            })),
+          }
+        : null,
     };
   }
 

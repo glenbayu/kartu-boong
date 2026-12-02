@@ -50,6 +50,7 @@ export default function App() {
     submitHompimpaChoice,
     submitGuess,
     submitEventAnswer,
+    discardCapsaThrees,
     playCapsaCards,
     passCapsaTurn,
     playAgain,
@@ -131,7 +132,12 @@ export default function App() {
 
   // Prune selected Capsa cards whenever hand changes (after playing or new deal)
   const selectedCapsaKeys = useMemo(() => {
-    if (!gameState || gameState.mode !== 'capsa_banting' || gameState.phase !== 'playing') {
+    if (
+      !gameState ||
+      gameState.mode !== 'capsa_banting' ||
+      gameState.phase !== 'playing' ||
+      gameState.capsa?.openingThrees !== null
+    ) {
       return new Set<string>();
     }
     const owned = new Set(gameState.myHand.map(capsaCardKey));
@@ -172,6 +178,15 @@ export default function App() {
   const handlePassCapsa = async () => {
     setSubmittingCapsa(true);
     const ok = await passCapsaTurn();
+    setSubmittingCapsa(false);
+    if (ok) {
+      setRawCapsaKeys([]);
+    }
+  };
+
+  const handleDiscardCapsaThrees = async () => {
+    setSubmittingCapsa(true);
+    const ok = await discardCapsaThrees();
     setSubmittingCapsa(false);
     if (ok) {
       setRawCapsaKeys([]);
@@ -344,7 +359,9 @@ export default function App() {
               </span>
               <span className="hidden rounded border border-[#6e4c30] bg-[#2f1a0e] px-2 py-0.5 text-xs font-semibold text-[#e6d7ba] md:inline-block">
                 {isCapsa
-                  ? `Putaran #${gameState.capsa?.trickNumber ?? 1} • Giliran #${gameState.turnNumber}`
+                  ? gameState.capsa?.openingThrees
+                    ? 'Fase Buang 3'
+                    : `Putaran #${gameState.capsa?.trickNumber ?? 1} • Giliran #${gameState.turnNumber}`
                   : gameState.phase === 'hompimpa'
                     ? 'Fase Hompimpa'
                     : `Giliran #${gameState.turnNumber}`}
@@ -493,6 +510,7 @@ export default function App() {
               onChangeCapsaSortMode={setCapsaSortMode}
               onPlayCapsa={handlePlayCapsa}
               onPassCapsa={handlePassCapsa}
+              onDiscardCapsaThrees={handleDiscardCapsaThrees}
             />
           </div>
 

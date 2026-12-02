@@ -5,6 +5,7 @@ import {
   getCapsaRankValue,
   isFiveCardComboKind,
   sortCapsaHand,
+  violatesCapsaNoLastTwoRule,
 } from '../../../shared/capsa.js';
 import { CAPSA_RANKS, CAPSA_SUITS } from '../../../shared/constants.js';
 import type {
@@ -112,7 +113,8 @@ function collectPublicPlayedCardKeys(state: ClientGameState): Set<string> {
     if (
       (entry.type === 'capsa_play' ||
         entry.type === 'capsa_bomb' ||
-        entry.type === 'capsa_dragon') &&
+        entry.type === 'capsa_dragon' ||
+        entry.type === 'capsa_discard_threes') &&
       entry.cards
     ) {
       for (const card of entry.cards) {
@@ -176,6 +178,7 @@ function evaluateRemainingHandQuality(
   }
 
   let score = 0;
+  const nonTwoCount = remaining.filter((c) => c.rank !== '2').length;
 
   // Bonus untuk kartu pasangan/triple/bom yang utuh & penalti single rendah terisolasi
   for (const [rank, count] of rankCounts.entries()) {
@@ -187,8 +190,9 @@ function evaluateRemainingHandQuality(
     } else if (count === 2) {
       score += 18;
     } else {
-      if (rank === '2') score += 32; // Single 2 mentok (hanya bisa dipotong Bom)
-      else if (rv >= 10) score += 8; // K, A
+      if (rank === '2') {
+        score += nonTwoCount <= 1 ? -15 : nonTwoCount === 2 ? 5 : 32; // Hindari menyisakan 2 di akhir
+      } else if (rv >= 10) score += 8; // K, A
       else score -= 14 - rv; // kartu kecil terisolasi adalah beban
     }
   }
@@ -245,7 +249,10 @@ export function planCapsaBotMove(
   if (validPlays.length === 0) {
     if (!capsa.tablePlay) {
       // Fallback defensif saat meja kosong (seharusnya tidak pernah terjadi)
-      const fallbackCard = capsa.mustIncludeCard ?? hand[0];
+      const fallbackCard =
+        capsa.mustIncludeCard ??
+        hand.find((c) => violatesCapsaNoLastTwoRule(hand, [c]) === null) ??
+        hand[0];
       return {
         type: 'play',
         cards: [fallbackCard],
@@ -337,9 +344,14 @@ export function planCapsaBotMove(
       // Lebih suka buang kombo bernilai rendah di awal
       score -= normalizedStrength * (opponentLastCard ? 10 : 52);
 
-      // Jangan buang angka 2 saat buka putaran kecuali sisa kartu sudah sedikit
-      if (twosSpent > 0 && hand.length > 4) {
-        score -= twosSpent * profile.saveTwoPenalty;
+      // Jangan buang angka 2 saat buka putaran kecuali sisa non-2 tinggal sedikit (wajib habiskan 2 dulu)
+      const nonTwoCountAfter = remaining.filter((c) => c.rank !== '2').length;
+      if (twosSpent > 0) {
+        if (nonTwoCountAfter <= 2 || hand.filter((c) => c.rank !== '2').length <= 2) {
+          score += twosSpent * 75;
+        } else if (hand.length > 4) {
+          score -= twosSpent * profile.saveTwoPenalty;
+        }
       }
 
       // Jika lawan tinggal 1 kartu, hindari buka single kecil!

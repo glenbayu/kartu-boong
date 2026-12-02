@@ -15,6 +15,7 @@ interface CapsaHandPanelProps {
   selectedKeys: ReadonlySet<string>;
   isMyTurn: boolean;
   isDealing?: boolean;
+  isOpeningThrees?: boolean;
   compactLandscape?: boolean;
   mustIncludeCard: Card | null;
   finishPlace: number | null;
@@ -28,6 +29,7 @@ export function CapsaHandPanel({
   selectedKeys,
   isMyTurn,
   isDealing = false,
+  isOpeningThrees = false,
   compactLandscape = false,
   mustIncludeCard,
   finishPlace,
@@ -71,7 +73,7 @@ export function CapsaHandPanel({
       setCardsHidden(false);
       return;
     }
-    if (!isDealing) {
+    if (!isDealing && !isOpeningThrees) {
       onToggleCard(card);
     }
   };
@@ -139,7 +141,13 @@ export function CapsaHandPanel({
             </span>
           )}
 
-          {!cardsHidden && isMyTurn && mustIncludeCard && (
+          {!cardsHidden && isOpeningThrees && hand.some((c) => c.rank === '3') && (
+            <span className="rounded border border-[#e8c673] bg-[#c89635] px-1.5 py-0.5 text-[10px] font-extrabold text-[#211608]">
+              Keluarkan angka 3 di tengah meja
+            </span>
+          )}
+
+          {!cardsHidden && !isOpeningThrees && isMyTurn && mustIncludeCard && (
             <span className="rounded border border-[#e8c673] bg-[#c89635] px-1.5 py-0.5 text-[10px] font-extrabold text-[#211608]">
               Wajib sertakan {formatCardShort(mustIncludeCard.rank, mustIncludeCard.suit)}
             </span>
@@ -195,9 +203,11 @@ export function CapsaHandPanel({
               const isSelected = !cardsHidden && selectedKeys.has(key);
               const isRequiredOpener =
                 !cardsHidden &&
-                isMyTurn &&
-                mustIncludeCard !== null &&
-                capsaCardEquals(card, mustIncludeCard);
+                ((isOpeningThrees && card.rank === '3') ||
+                  (!isOpeningThrees &&
+                    isMyTurn &&
+                    mustIncludeCard !== null &&
+                    capsaCardEquals(card, mustIncludeCard)));
               const sameRankCount = groupedByRank.get(card.rank) ?? 1;
 
               const t = total <= 1 ? 0 : (index / (total - 1)) * 2 - 1;

@@ -16,7 +16,7 @@ import type {
 
 export type CapsaHandSortMode = 'rank' | 'suit';
 
-export const CAPSA_STARTING_CARD: Card = { rank: '3', suit: 'diamonds' };
+export const CAPSA_STARTING_CARD: Card = { rank: '3', suit: 'spades' };
 
 const FIVE_CARD_TIER: Record<
   'full_house' | 'four_of_a_kind' | 'straight_flush',
@@ -51,7 +51,7 @@ export function capsaCardEquals(a: Card, b: Card): boolean {
 
 /**
  * Digunakan untuk mengurutkan kartu di tangan (3♦ paling kiri s/d 2♠ paling kanan)
- * dan menentukan kartu pembuka terendah jika 3♦ sudah keluar lewat Dragon.
+ * dan menentukan kartu pembuka terendah jika 3♠ sudah keluar lewat Dragon.
  */
 export function compareCapsaCards(a: Card, b: Card): number {
   const rankDiff = getCapsaRankValue(a.rank) - getCapsaRankValue(b.rank);
@@ -390,6 +390,24 @@ export interface CapsaMoveValidationResult {
   error?: string;
 }
 
+export function violatesCapsaNoLastTwoRule(
+  hand: readonly Card[],
+  playedCards: readonly Card[]
+): string | null {
+  const playedKeys = new Set(playedCards.map(capsaCardKey));
+  const remaining = hand.filter((c) => !playedKeys.has(capsaCardKey(c)));
+
+  if (remaining.length > 0 && remaining.every((c) => c.rank === '2')) {
+    return 'Tidak boleh menyisakan kartu 2 terakhir di tangan! Keluarkan kartu 2 terlebih dahulu.';
+  }
+
+  if (remaining.length === 0 && playedCards.length > 0 && playedCards.every((c) => c.rank === '2')) {
+    return 'Tidak boleh menghabiskan kartu terakhir hanya dengan kartu 2!';
+  }
+
+  return null;
+}
+
 export function validateCapsaMove(
   hand: readonly Card[],
   selectedCards: readonly Card[],
@@ -444,6 +462,11 @@ export function validateCapsaMove(
     return { valid: false, combo, error: beat.error };
   }
 
+  const noLastTwoError = violatesCapsaNoLastTwoRule(hand, combo.cards);
+  if (noLastTwoError) {
+    return { valid: false, combo, error: noLastTwoError };
+  }
+
   return { valid: true, combo };
 }
 
@@ -495,6 +518,7 @@ export function enumerateValidCapsaPlays(
   const pushIfValid = (combo: CapsaCombo | null) => {
     if (!combo) return;
     if (reqCard && !combo.cards.some((c) => capsaCardEquals(c, reqCard))) return;
+    if (violatesCapsaNoLastTwoRule(hand, combo.cards) !== null) return;
     if (canBeatCapsaPlay(combo, capsaState.tablePlay).valid) {
       candidates.push(combo);
     }

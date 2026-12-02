@@ -125,6 +125,7 @@ export function ScoreboardAndLog({
       ? e.type === 'capsa_play' ||
         e.type === 'capsa_bomb' ||
         e.type === 'capsa_dragon' ||
+        e.type === 'capsa_discard_threes' ||
         e.type === 'capsa_finish'
       : e.type === 'guess_hit' ||
         e.type === 'guess_miss' ||
@@ -141,6 +142,7 @@ export function ScoreboardAndLog({
           ? entry.type === 'capsa_play' ||
               entry.type === 'capsa_bomb' ||
               entry.type === 'capsa_dragon' ||
+              entry.type === 'capsa_discard_threes' ||
               entry.type === 'capsa_finish'
           : entry.type === 'guess_hit' ||
               entry.type === 'guess_miss' ||
@@ -158,12 +160,14 @@ export function ScoreboardAndLog({
     if (
       (entry.type === 'capsa_play' ||
         entry.type === 'capsa_bomb' ||
-        entry.type === 'capsa_dragon') &&
+        entry.type === 'capsa_dragon' ||
+        entry.type === 'capsa_discard_threes') &&
       entry.cards &&
       entry.cards.length > 0
     ) {
       const isBomb = entry.type === 'capsa_bomb';
       const isDragon = entry.type === 'capsa_dragon';
+      const isDiscardThrees = entry.type === 'capsa_discard_threes';
       return (
         <div
           key={entry.id}
@@ -172,7 +176,9 @@ export function ScoreboardAndLog({
               ? 'bg-[#faecea]'
               : isDragon
                 ? 'bg-[#fbf1d6]'
-                : 'bg-[#fffdf7]'
+                : isDiscardThrees
+                  ? 'bg-[#f6efe0]'
+                  : 'bg-[#fffdf7]'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -186,7 +192,9 @@ export function ScoreboardAndLog({
                     ? 'bg-[#b52b27] text-[#fffaf0]'
                     : isDragon
                       ? 'bg-[#c89635] text-[#211608]'
-                      : 'bg-[#eef7f1] text-[#174630]'
+                      : isDiscardThrees
+                        ? 'bg-[#ead8b1] text-[#5c3d07]'
+                        : 'bg-[#eef7f1] text-[#174630]'
                 }`}
               >
                 {isBomb && <Flame className="h-2.5 w-2.5" />}
@@ -354,7 +362,9 @@ export function ScoreboardAndLog({
             </div>
             <span className="font-mono text-[11px] font-bold text-[#6a5c47]">
               {isCapsa
-                ? `Putaran #${state.capsa?.trickNumber ?? 1}`
+                ? state.capsa?.openingThrees
+                  ? 'Buang 3'
+                  : `Putaran #${state.capsa?.trickNumber ?? 1}`
                 : `${state.completedSets.length}/${TOTAL_SETS} Set`}
             </span>
           </div>

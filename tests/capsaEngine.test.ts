@@ -6,6 +6,7 @@ import {
   evaluateCapsaCombo,
   isDragonHand,
   sortCapsaHand,
+  validateCapsaMove,
 } from '../shared/capsa.js';
 import { CAPSA_RANKS, CAPSA_SUITS, TOTAL_CARDS } from '../shared/constants.js';
 import type {
@@ -17,6 +18,7 @@ import type {
   Suit,
 } from '../shared/types.js';
 import {
+  applyCapsaDiscardThrees,
   applyCapsaPass,
   applyCapsaPlay,
   startCapsaGame,
@@ -75,6 +77,7 @@ function makeCustomPlayingState(
     trickNumber: 1,
     finishOrder: [],
     dragonPlayerIds: [],
+    openingThrees: null,
   };
   return state;
 }
@@ -284,49 +287,153 @@ describe('Capsa Banting — Hierarki Angka (Tanpa Adu Simbol) & Evaluator Kombo'
   });
 });
 
-describe('Capsa Banting — Alur Engine, Dragon, Pass, & Peringkat 1–4', () => {
-  it('hanya menerima tepat 4 pemain, membagi 13 kartu/orang, langsung playing dari pemegang 3♦ tanpa Hompimpa', () => {
+describe('Capsa Banting — Alur Engine, Buang 3, 3♠ Waru, Larangan Sisa 2, Dragon, Pass, & Peringkat 1–4', () => {
+  it('hanya menerima tepat 4 pemain, membagi 13 kartu/orang, masuk fase buang 3, lalu pemegang 3♠ (Waru) bebas jalan duluan', () => {
     expect(() => startCapsaGame(makeCapsaLobby(3))).toThrow(GameRuleError);
     expect(() => startCapsaGame(makeCapsaLobby(5))).toThrow(GameRuleError);
 
     const started = startCapsaGame(makeCapsaLobby(4), { rng: () => 0.37 });
     expect(started.phase).toBe('playing');
     expect(started.hompimpa).toBeNull();
+    expect(started.currentTurnPlayerId).toBeNull();
+    expect(started.capsa?.openingThrees).not.toBeNull();
     expect(started.players.map((p) => p.hand.length)).toEqual([13, 13, 13, 13]);
 
     const allCards = started.players.flatMap((p) => p.hand);
     expect(allCards).toHaveLength(TOTAL_CARDS);
 
-    const opener = started.players.find((p) => p.id === started.currentTurnPlayerId)!;
-    expect(
-      opener.hand.some(
+    const threeSpadesOwnerId = started.players.find((p) =>
+      p.hand.some(
         (card) =>
           card.rank === CAPSA_STARTING_CARD.rank && card.suit === CAPSA_STARTING_CARD.suit
       )
-    ).toBe(true);
-    expect(started.capsa?.mustIncludeCard).toEqual(CAPSA_STARTING_CARD);
+    )!.id;
+
+    // Tidak boleh banting/pass sebelum semua angka 3 turun
+    expect(() => applyCapsaPlay(started, threeSpadesOwnerId, [c('3', 'spades')])).toThrow(
+      GameRuleError
+    );
+    expect(() => applyCapsaPass(started, threeSpadesOwnerId)).toThrow(GameRuleError);
+
+    let state = started;
+    const pendingIds = [...state.capsa!.openingThrees!.pendingPlayerIds];
+    expect(pendingIds).toContain(threeSpadesOwnerId);
+
+    for (const pid of pendingIds) {
+      state = applyCapsaDiscardThrees(state, pid).state;
+    }
+
+    expect(state.capsa?.openingThrees).toBeNull();
+    expect(state.capsa?.mustIncludeCard).toBeNull();
+    expect(state.currentTurnPlayerId).toBe(threeSpadesOwnerId);
+    for (const p of state.players) {
+      expect(p.hand.some((card) => card.rank === '3')).toBe(false);
+    }
+
+    // Pemegang 3♠ bebas membuka dengan kartu apa saja (tidak wajib kartu tertentu)
+    const opener = state.players.find((p) => p.id === threeSpadesOwnerId)!;
+    const firstNonTwo = opener.hand.find((card) => card.rank !== '2')!;
+    const afterOpen = applyCapsaPlay(state, opener.id, [firstNonTwo]).state;
+    expect(afterOpen.currentTurnPlayerId).not.toBe(opener.id);
   });
 
-  it('wajib menyertakan 3♦ pada giliran pembuka dan menolak Pass saat meja kosong', () => {
-    const state = makeCustomPlayingState(
-      [
-        [c('3', 'diamonds'), c('5', 'clubs')],
-        [c('6', 'hearts')],
-        [c('7', 'spades')],
-        [c('8', 'diamonds')],
-      ],
-      { mustIncludeCard: CAPSA_STARTING_CARD }
-    );
+  it('menolak Pass saat meja kosong dan menolak jika kartu tidak sesuai aturan', () => {
+    const state = makeCustomPlayingState([
+      [c('4', 'diamonds'), c('5', 'clubs')],
+      [c('6', 'hearts')],
+      [c('7', 'spades')],
+      [c('8', 'diamonds')],
+    ]);
 
     expect(() => applyCapsaPass(state, 'p0')).toThrow(GameRuleError);
-    expect(() => applyCapsaPlay(state, 'p0', [c('5', 'clubs')])).toThrow(GameRuleError);
 
-    const afterOpen = applyCapsaPlay(state, 'p0', [c('3', 'diamonds')]).state;
+    const afterOpen = applyCapsaPlay(state, 'p0', [c('4', 'diamonds')]).state;
     expect(afterOpen.capsa?.mustIncludeCard).toBeNull();
     expect(afterOpen.currentTurnPlayerId).toBe('p1');
   });
 
-  it('mendeteksi Dragon saat pembagian (langsung Juara #1) dan pemegang kartu terkecil berikutnya membuka giliran', () => {
+  it('melarang menyisakan kartu 2 terakhir atau habis murni kartu 2, namun mengizinkan kombo 5-kartu penutup yang mengandung 2', () => {
+    // Sisa [7♠, 2♥]: tidak boleh buang 7♠, wajib buang 2♥ dulu
+    const handSingleTwo = [c('7', 'spades'), c('2', 'hearts')];
+    expect(
+      validateCapsaMove(handSingleTwo, [c('7', 'spades')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(false);
+    expect(
+      validateCapsaMove(handSingleTwo, [c('2', 'hearts')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(true);
+
+    // Sisa [5♦, 5♣, 2♠, 2♥]: tidak boleh buang Pair 5 karena menyisakan Pair 2
+    const handPairTwo = [c('5', 'diamonds'), c('5', 'clubs'), c('2', 'spades'), c('2', 'hearts')];
+    expect(
+      validateCapsaMove(handPairTwo, [c('5', 'diamonds'), c('5', 'clubs')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(false);
+    expect(
+      validateCapsaMove(handPairTwo, [c('2', 'spades'), c('2', 'hearts')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(true);
+    expect(
+      validateCapsaMove(handPairTwo, [c('2', 'spades')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(true);
+
+    // Tidak boleh habis dengan murni kartu 2 (Single 2 atau Pair 2 terakhir)
+    expect(
+      validateCapsaMove([c('2', 'spades')], [c('2', 'spades')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(false);
+    expect(
+      validateCapsaMove([c('2', 'diamonds'), c('2', 'spades')], [c('2', 'diamonds'), c('2', 'spades')], {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(false);
+
+    // Boleh habis sekaligus lewat kombo 5-kartu yang mengandung angka 2 (Full House / Four of a Kind)
+    const fullHouseHand = [
+      c('7', 'diamonds'),
+      c('7', 'clubs'),
+      c('7', 'hearts'),
+      c('2', 'diamonds'),
+      c('2', 'spades'),
+    ];
+    expect(
+      validateCapsaMove(fullHouseHand, fullHouseHand, {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(true);
+
+    const fourKindHand = [
+      c('7', 'diamonds'),
+      c('7', 'clubs'),
+      c('7', 'hearts'),
+      c('7', 'spades'),
+      c('2', 'spades'),
+    ];
+    expect(
+      validateCapsaMove(fourKindHand, fourKindHand, {
+        tablePlay: null,
+        mustIncludeCard: null,
+      }).valid
+    ).toBe(true);
+  });
+
+  it('mendeteksi Dragon saat pembagian (langsung Juara #1), buang 3 tersisa, dan pemegang kartu terkecil membuka giliran jika 3♠ terbawa Dragon', () => {
     const deck: Card[] = [];
     for (let i = 0; i < 13; i++) {
       const rank = CAPSA_RANKS[i];
@@ -337,7 +444,7 @@ describe('Capsa Banting — Alur Engine, Dragon, Pass, & Peringkat 1–4', () =>
     [deck[10 * 4 + 1], deck[11 * 4 + 2]] = [deck[11 * 4 + 2], deck[10 * 4 + 1]];
     [deck[9 * 4 + 3], deck[8 * 4 + 1]] = [deck[8 * 4 + 1], deck[9 * 4 + 3]];
 
-    const started = startCapsaGame(makeCapsaLobby(4), { deck });
+    let started = startCapsaGame(makeCapsaLobby(4), { deck });
     expect(isDragonHand(CAPSA_RANKS.map((r) => c(r, 'diamonds')))).toBe(true);
     expect(started.phase).toBe('playing');
     expect(started.capsa?.dragonPlayerIds).toEqual(['p0']);
@@ -345,19 +452,25 @@ describe('Capsa Banting — Alur Engine, Dragon, Pass, & Peringkat 1–4', () =>
       { playerId: 'p0', place: 1, reason: 'dragon' },
     ]);
     expect(started.players[0].hand).toHaveLength(0);
-    expect(started.currentTurnPlayerId).toBe('p1');
-    expect(started.capsa?.mustIncludeCard).toEqual(c('3', 'clubs'));
+    expect(started.capsa?.openingThrees).not.toBeNull();
+
+    // p3 memegang 3♠, jadi setelah semua sisa pemain buang 3, p3 jalan duluan
+    for (const pid of [...started.capsa!.openingThrees!.pendingPlayerIds]) {
+      started = applyCapsaDiscardThrees(started, pid).state;
+    }
+    expect(started.capsa?.openingThrees).toBeNull();
+    expect(started.currentTurnPlayerId).toBe('p3');
   });
 
   it('sekali Pass dilewati sampai putaran reset, lalu pemenang putaran buka bebas; lanjut main sampai sisa 1 pemain (#1–#4)', () => {
     let state = makeCustomPlayingState([
-      [c('2', 'spades')],
+      [c('A', 'spades')],
       [c('4', 'diamonds'), c('K', 'spades')],
       [c('5', 'clubs'), c('A', 'hearts')],
       [c('6', 'hearts'), c('9', 'clubs')],
     ]);
 
-    state = applyCapsaPlay(state, 'p0', [c('2', 'spades')]).state;
+    state = applyCapsaPlay(state, 'p0', [c('A', 'spades')]).state;
     expect(state.phase).toBe('playing');
     expect(state.capsa?.finishOrder).toEqual([
       { playerId: 'p0', place: 1, reason: 'empty_hand' },

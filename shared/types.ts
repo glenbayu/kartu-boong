@@ -42,6 +42,17 @@ export interface CapsaFinishRecord {
   remainingCards?: Card[];
 }
 
+export interface CapsaOpeningThreesDrop {
+  playerId: string;
+  cards: Card[];
+  timestamp: number;
+}
+
+export interface CapsaOpeningThreesState {
+  pendingPlayerIds: string[];
+  drops: CapsaOpeningThreesDrop[];
+}
+
 export interface CapsaState {
   tablePlay: CapsaTablePlay | null;
   lastPlayPlayerId: string | null;
@@ -50,6 +61,7 @@ export interface CapsaState {
   trickNumber: number;
   finishOrder: CapsaFinishRecord[];
   dragonPlayerIds: string[];
+  openingThrees: CapsaOpeningThreesState | null;
 }
 
 export type HompimpaChoice = 'putih' | 'hitam';
@@ -137,6 +149,7 @@ export type ActionLogType =
   | 'capsa_trick_reset'
   | 'capsa_finish'
   | 'capsa_dragon'
+  | 'capsa_discard_threes'
   | 'system';
 
 export interface ActionLogEntry {
@@ -351,6 +364,7 @@ export interface ClientToServerEvents {
     payload: { suit: Suit },
     cb: (res: AckResponse) => void
   ) => void;
+  'game:capsa_discard_threes': (cb: (res: AckResponse) => void) => void;
   'game:capsa_play': (
     payload: { cards: Card[] },
     cb: (res: AckResponse<{ combo: CapsaCombo }>) => void

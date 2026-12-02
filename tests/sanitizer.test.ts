@@ -138,6 +138,7 @@ describe('State Sanitizer — Anti-Cheat Verification', () => {
       expect(clientState.mode).toBe('capsa_banting');
       expect(clientState.myHand).toHaveLength(13);
       expect(clientState.capsa).not.toBeNull();
+      expect(clientState.capsa?.openingThrees).not.toBeNull();
 
       const opponentCards = started.players
         .filter((p) => p.id !== viewer.id)

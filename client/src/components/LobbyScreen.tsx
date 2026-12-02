@@ -648,7 +648,7 @@ export function LobbyScreen({
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#6a5e4b]">
                       {state.mode === 'capsa_banting'
-                        ? 'Permainan Capsa Banting akan langsung dimulai dari pemegang 3♦ begitu host menekan tombol Mulai.'
+                        ? 'Permainan Capsa Banting dimulai dengan fase buang angka 3, lalu pemegang 3♠ (Waru) bebas jalan duluan.'
                         : 'Permainan akan langsung masuk fase pembagian kartu & Hompimpa begitu host menekan tombol Mulai.'}
                     </p>
                   </div>

@@ -7,6 +7,7 @@ import {
   planCapsaBotMove,
 } from '../server/src/ai/capsaBot.js';
 import {
+  applyCapsaDiscardThrees,
   applyCapsaPass,
   applyCapsaPlay,
   startCapsaGame,
@@ -41,9 +42,12 @@ function makeBotCapsaLobby(difficulties = BOT_DIFFICULTIES.slice(0, 4)): ServerG
 }
 
 describe('Capsa Banting AI Bot — 5 Level Kesulitan', () => {
-  it('seluruh 5 level kesulitan selalu memilih aksi legal pada giliran pembuka (wajib 3♦) dan respon terhadap Single 2', () => {
+  it('seluruh 5 level kesulitan selalu memilih aksi legal pada giliran pembuka setelah buang 3, respon Single 2, dan patuh aturan larangan sisa 2', () => {
     const rng = createSeededRng(123456);
-    const started = startCapsaGame(makeBotCapsaLobby(), { rng });
+    let started = startCapsaGame(makeBotCapsaLobby(), { rng });
+    for (const pid of [...(started.capsa?.openingThrees?.pendingPlayerIds ?? [])]) {
+      started = applyCapsaDiscardThrees(started, pid).state;
+    }
     const openerId = started.currentTurnPlayerId!;
 
     for (const diff of BOT_DIFFICULTIES) {
@@ -105,6 +109,7 @@ describe('Capsa Banting AI Bot — 5 Level Kesulitan', () => {
       trickNumber: 4,
       finishOrder: [],
       dragonPlayerIds: [],
+      openingThrees: null,
     };
 
     // Bot pinter_banget harus memilih mengebom 2♠ saat lawan tinggal 1 kartu!
@@ -117,9 +122,42 @@ describe('Capsa Banting AI Bot — 5 Level Kesulitan', () => {
         true
       );
     }
+
+    // Skenario [7♠, 2♥] saat bot memegang kontrol -> wajib buang 2♥ lebih dulu!
+    const twoLeadState = createInitialLobbyState('room_two_lead', 'TWOL', 'capsa_banting');
+    twoLeadState.phase = 'playing';
+    twoLeadState.turnNumber = 12;
+    twoLeadState.currentTurnPlayerId = 'bot_0';
+    twoLeadState.players = [
+      makeBot('bot_0', 0, [
+        { rank: '7', suit: 'spades' },
+        { rank: '2', suit: 'hearts' },
+      ]),
+      makeBot('bot_1', 1, [{ rank: '9', suit: 'clubs' }]),
+      makeBot('bot_2', 2, [{ rank: '10', suit: 'hearts' }]),
+      makeBot('bot_3', 3, [{ rank: 'J', suit: 'diamonds' }]),
+    ];
+    twoLeadState.capsa = {
+      tablePlay: null,
+      lastPlayPlayerId: null,
+      passedPlayerIds: [],
+      mustIncludeCard: null,
+      trickNumber: 5,
+      finishOrder: [],
+      dragonPlayerIds: [],
+      openingThrees: null,
+    };
+    for (const diff of BOT_DIFFICULTIES) {
+      const sanitizedTwo = sanitizeGameStateForPlayer(twoLeadState, 'bot_0');
+      const plan = planCapsaBotMove(sanitizedTwo, () => 0.5, diff);
+      expect(plan.type).toBe('play');
+      if (plan.type === 'play') {
+        expect(plan.cards).toEqual([{ rank: '2', suit: 'hearts' }]);
+      }
+    }
   });
 
-  it('mampu memainkan simulasi penuh 4 bot lintas level kesulitan hingga selesai peringkat #1–#4 tanpa deadlock', () => {
+  it('mampu memainkan simulasi penuh 4 bot lintas level kesulitan hingga selesai peringkat #1–#4 tanpa deadlock dan tanpa menyisakan kartu 2', () => {
     const seeds = [20261202, 999111, 424242];
     for (const seed of seeds) {
       const rng = createSeededRng(seed);
@@ -127,6 +165,10 @@ describe('Capsa Banting AI Bot — 5 Level Kesulitan', () => {
         makeBotCapsaLobby(['dongo', 'agak_bego', 'agak_pinter', 'pinter_banget']),
         { rng }
       );
+
+      for (const pid of [...(state.capsa?.openingThrees?.pendingPlayerIds ?? [])]) {
+        state = applyCapsaDiscardThrees(state, pid).state;
+      }
 
       let steps = 0;
       while (state.phase === 'playing' && steps < 600) {
@@ -140,6 +182,12 @@ describe('Capsa Banting AI Bot — 5 Level Kesulitan', () => {
           state = applyCapsaPlay(state, actorId, plan.cards).state;
         } else {
           state = applyCapsaPass(state, actorId).state;
+        }
+
+        for (const p of state.players) {
+          if (p.hand.length > 0 && state.phase === 'playing') {
+            expect(p.hand.every((c) => c.rank === '2')).toBe(false);
+          }
         }
       }
 

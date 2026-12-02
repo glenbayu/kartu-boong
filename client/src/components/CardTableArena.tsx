@@ -56,6 +56,7 @@ interface CardTableArenaProps {
   onChangeCapsaSortMode?: (mode: CapsaHandSortMode) => void;
   onPlayCapsa?: () => Promise<void>;
   onPassCapsa?: () => Promise<void>;
+  onDiscardCapsaThrees?: () => Promise<void>;
 }
 
 interface SeatZones {
@@ -392,6 +393,7 @@ export function CardTableArena({
   onChangeCapsaSortMode,
   onPlayCapsa,
   onPassCapsa,
+  onDiscardCapsaThrees,
 }: CardTableArenaProps) {
   const isCapsa = state.mode === 'capsa_banting';
   const zones = useMemo(
@@ -433,16 +435,7 @@ export function CardTableArena({
       state.hompimpa.submittedPlayerIds.length === 0 &&
       state.actionLog.length > 0;
 
-    const isFreshCapsaDeal =
-      state.mode === 'capsa_banting' &&
-      state.phase === 'playing' &&
-      state.turnNumber === 1 &&
-      state.capsa !== null &&
-      state.capsa.tablePlay === null &&
-      state.capsa.passedPlayerIds.length === 0 &&
-      state.actionLog.length > 0;
-
-    if ((!isFreshClassicDeal && !isFreshCapsaDeal) || playedDealKeyRef.current === gameDealKey) {
+    if (!isFreshClassicDeal || playedDealKeyRef.current === gameDealKey) {
       return;
     }
 
@@ -1064,6 +1057,9 @@ export function CardTableArena({
                   onPassTurn={async () => {
                     await onPassCapsa?.();
                   }}
+                  onDiscardThrees={async () => {
+                    await onDiscardCapsaThrees?.();
+                  }}
                 />
               ) : state.phase === 'hompimpa' ? (
                 <HompimpaModal
@@ -1210,6 +1206,7 @@ export function CardTableArena({
                 selectedKeys={selectedCapsaKeys}
                 isMyTurn={isMyTurn && !isAnimatingIntro}
                 isDealing={dealStage === 'deal'}
+                isOpeningThrees={Boolean(state.capsa?.openingThrees)}
                 compactLandscape={compactLandscape}
                 mustIncludeCard={state.capsa?.mustIncludeCard ?? null}
                 finishPlace={

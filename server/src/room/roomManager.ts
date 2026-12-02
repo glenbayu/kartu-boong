@@ -43,6 +43,7 @@ import {
   planCapsaBotMove,
 } from '../ai/capsaBot.js';
 import {
+  applyCapsaDiscardThrees,
   applyCapsaPass,
   applyCapsaPlay,
   startCapsaGame,
@@ -583,7 +584,10 @@ export class RoomManager {
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
         this.broadcastRoomList();
-        this.scheduleBotActions(room, DEAL_ANIMATION_LEAD_MS);
+        this.scheduleBotActions(
+          room,
+          room.state.mode === 'capsa_banting' ? 0 : DEAL_ANIMATION_LEAD_MS
+        );
         cb({ ok: true });
       } catch (err) {
         cb({ ok: false, error: this.errorMessage(err) });
@@ -682,6 +686,39 @@ export class RoomManager {
       }
     });
 
+    socket.on('game:capsa_discard_threes', (cb) => {
+      try {
+        const { room, player } = this.requireRoomAndPlayer(socket);
+        if (room.state.mode !== 'capsa_banting') {
+          cb({ ok: false, error: 'Aksi ini hanya tersedia pada mode Capsa Banting.' });
+          return;
+        }
+
+        const { state, allCompleted } = applyCapsaDiscardThrees(room.state, player.id);
+        room.state = state;
+        room.lastActivityAt = Date.now();
+
+        if (allCompleted) {
+          this.clearBotTimers(room);
+          this.broadcastRoomState(room);
+          this.scheduleBotActions(room, randomDelayMs(550, 850));
+        } else {
+          const remainingPendingHumans =
+            room.state.capsa?.openingThrees?.pendingPlayerIds.some((id) => {
+              const candidate = room.state.players.find((p) => p.id === id);
+              return Boolean(candidate && !candidate.isBot);
+            }) ?? false;
+          if (!remainingPendingHumans) {
+            this.clearIdleTurnTimer(room);
+          }
+          this.broadcastRoomState(room);
+        }
+        cb({ ok: true });
+      } catch (err) {
+        cb({ ok: false, error: this.errorMessage(err) });
+      }
+    });
+
     socket.on('game:capsa_play', (payload, cb) => {
       try {
         const { room, player } = this.requireRoomAndPlayer(socket);
@@ -769,7 +806,10 @@ export class RoomManager {
         room.lastActivityAt = Date.now();
         this.broadcastRoomState(room);
         this.broadcastRoomList();
-        this.scheduleBotActions(room, DEAL_ANIMATION_LEAD_MS);
+        this.scheduleBotActions(
+          room,
+          room.state.mode === 'capsa_banting' ? 0 : DEAL_ANIMATION_LEAD_MS
+        );
         cb({ ok: true });
       } catch (err) {
         cb({ ok: false, error: this.errorMessage(err) });
@@ -937,6 +977,91 @@ export class RoomManager {
           }
         });
       });
+      this.broadcastRoomState(room);
+      return;
+    }
+
+    if (
+      room.state.mode === 'capsa_banting' &&
+      room.state.phase === 'playing' &&
+      room.state.capsa?.openingThrees
+    ) {
+      const openingThrees = room.state.capsa.openingThrees;
+      const pendingBots = openingThrees.pendingPlayerIds
+        .map((id) => room.state.players.find((p) => p.id === id))
+        .filter((p): p is ServerPlayer => Boolean(p && p.isBot));
+
+      pendingBots.forEach((bot, index) => {
+        const delay =
+          extraDelayMs +
+          randomDelayMs(450, 900) +
+          index * randomDelayMs(200, 380);
+
+        this.scheduleTimer(room, delay, () => {
+          if (!this.rooms.has(room.id)) return;
+          if (room.state.phase !== 'playing' || !room.state.capsa?.openingThrees) return;
+          if (!room.state.capsa.openingThrees.pendingPlayerIds.includes(bot.id)) return;
+
+          try {
+            const { state, allCompleted } = applyCapsaDiscardThrees(room.state, bot.id);
+            room.state = state;
+            room.lastActivityAt = Date.now();
+            if (allCompleted) {
+              this.clearBotTimers(room);
+              this.broadcastRoomState(room);
+              this.scheduleBotActions(room, randomDelayMs(550, 850));
+            } else {
+              this.broadcastRoomState(room);
+            }
+          } catch (err) {
+            console.error('[Capsa Discard Threes Bot Error]', err);
+          }
+        });
+      });
+
+      const hasPendingHuman = openingThrees.pendingPlayerIds.some((id) => {
+        const p = room.state.players.find((pl) => pl.id === id);
+        return Boolean(p && !p.isBot);
+      });
+
+      if (hasPendingHuman) {
+        room.idleTurnDeadlineAt = Date.now() + IDLE_TURN_TAKEOVER_MS;
+        room.idleTurnTimer = setTimeout(() => {
+          room.idleTurnTimer = null;
+          room.idleTurnDeadlineAt = null;
+          if (
+            !this.rooms.has(room.id) ||
+            room.state.phase !== 'playing' ||
+            !room.state.capsa?.openingThrees
+          ) {
+            return;
+          }
+
+          const remainingIds = [...room.state.capsa.openingThrees.pendingPlayerIds];
+          for (const pid of remainingIds) {
+            const p = room.state.players.find((pl) => pl.id === pid);
+            if (!p || p.isBot) continue;
+            try {
+              const { state } = applyCapsaDiscardThrees(room.state, pid);
+              room.state = state;
+            } catch (err) {
+              console.error('[Capsa Opening Threes Idle Takeover Error]', err);
+            }
+          }
+
+          room.state.actionLog.push({
+            id: generateId('log'),
+            type: 'system',
+            message: 'Kartu angka 3 pemain yang tidak aktif otomatis diturunkan.',
+            timestamp: Date.now(),
+          });
+          room.lastActivityAt = Date.now();
+          this.clearBotTimers(room);
+          this.broadcastRoomState(room);
+          this.scheduleBotActions(room, randomDelayMs(550, 850));
+        }, IDLE_TURN_TAKEOVER_MS);
+      }
+
       this.broadcastRoomState(room);
       return;
     }

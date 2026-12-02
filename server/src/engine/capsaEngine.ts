@@ -1,7 +1,6 @@
 import {
   CAPSA_CARDS_PER_PLAYER,
   CAPSA_PLAYERS,
-  formatCardShort,
 } from '../../../shared/constants.js';
 import {
   CAPSA_STARTING_CARD,
@@ -68,6 +67,16 @@ function cloneCapsaState(capsa: CapsaState): CapsaState {
         : {}),
     })),
     dragonPlayerIds: [...capsa.dragonPlayerIds],
+    openingThrees: capsa.openingThrees
+      ? {
+          pendingPlayerIds: [...capsa.openingThrees.pendingPlayerIds],
+          drops: capsa.openingThrees.drops.map((d) => ({
+            playerId: d.playerId,
+            cards: d.cards.map((c) => ({ ...c })),
+            timestamp: d.timestamp,
+          })),
+        }
+      : null,
   };
 }
 
@@ -103,18 +112,18 @@ function findOpeningPlayerAndCard(players: readonly ServerPlayer[]): {
   const active = players.filter((p) => p.hand.length > 0);
   if (active.length === 0) return null;
 
-  // Prioritas utama: pemegang 3♦
-  const threeDiamondOwner = active.find((p) =>
+  // Prioritas utama: pemegang 3♠
+  const threeSpadeOwner = active.find((p) =>
     p.hand.some((c) => capsaCardEquals(c, CAPSA_STARTING_CARD))
   );
-  if (threeDiamondOwner) {
+  if (threeSpadeOwner) {
     return {
-      opener: threeDiamondOwner,
+      opener: threeSpadeOwner,
       mustIncludeCard: { ...CAPSA_STARTING_CARD },
     };
   }
 
-  // Fallback jika 3♦ sudah keluar karena pemainnya menang Dragon:
+  // Fallback jika 3♠ sudah keluar karena pemainnya menang Dragon:
   // pemegang kartu terkecil di antara pemain aktif yang tersisa.
   let bestPlayer: ServerPlayer | null = null;
   let lowestCard: Card | null = null;
@@ -279,20 +288,60 @@ export function startCapsaGame(
         trickNumber: 1,
         finishOrder,
         dragonPlayerIds,
+        openingThrees: null,
+      },
+    };
+  }
+
+  const pendingPlayerIds = remainingActive
+    .filter((p) => p.hand.some((c) => c.rank === '3'))
+    .map((p) => p.id);
+
+  if (pendingPlayerIds.length > 0) {
+    actionLog.push({
+      id: nextCapsaId('log', timestamp),
+      type: 'system',
+      message:
+        'Fase pembukaan: semua pemain yang memegang angka 3 wajib menurunkannya dulu. Pemegang 3♠ (Waru) akan jalan duluan!',
+      timestamp,
+    });
+
+    return {
+      ...state,
+      phase: 'playing',
+      players,
+      completedSets: [],
+      hompimpa: null,
+      currentTurnPlayerId: null,
+      streakCount: 0,
+      lastGuessResult: null,
+      winnerIds: [],
+      actionLog: trimCapsaLog(actionLog),
+      turnNumber: 1,
+      activeEvent: null,
+      lastEventTurn: 0,
+      capsa: {
+        tablePlay: null,
+        lastPlayPlayerId: null,
+        passedPlayerIds: [],
+        mustIncludeCard: null,
+        trickNumber: 1,
+        finishOrder,
+        dragonPlayerIds,
+        openingThrees: {
+          pendingPlayerIds,
+          drops: [],
+        },
       },
     };
   }
 
   const opening = findOpeningPlayerAndCard(players)!;
-  const openLabel = formatCardShort(
-    opening.mustIncludeCard.rank,
-    opening.mustIncludeCard.suit
-  );
   actionLog.push({
     id: nextCapsaId('log', timestamp),
     type: 'system',
     actorId: opening.opener.id,
-    message: `${opening.opener.name} memegang ${openLabel} dan membuka giliran pertama (wajib menyertakan ${openLabel}).`,
+    message: `${opening.opener.name} membuka Putaran #1 secara bebas.`,
     timestamp,
   });
 
@@ -314,10 +363,122 @@ export function startCapsaGame(
       tablePlay: null,
       lastPlayPlayerId: null,
       passedPlayerIds: [],
-      mustIncludeCard: opening.mustIncludeCard,
+      mustIncludeCard: null,
       trickNumber: 1,
       finishOrder,
       dragonPlayerIds,
+      openingThrees: null,
+    },
+  };
+}
+
+export function applyCapsaDiscardThrees(
+  state: ServerGameState,
+  actorId: string,
+  now: () => number = Date.now
+): { state: ServerGameState; cards: Card[]; allCompleted: boolean } {
+  if (state.mode !== 'capsa_banting' || !state.capsa) {
+    throw new GameRuleError('Permainan ini bukan mode Capsa Banting.');
+  }
+  if (state.phase !== 'playing') {
+    throw new GameRuleError('Permainan tidak sedang berjalan.');
+  }
+  if (!state.capsa.openingThrees) {
+    throw new GameRuleError('Fase buang kartu 3 sudah selesai.');
+  }
+  if (!state.capsa.openingThrees.pendingPlayerIds.includes(actorId)) {
+    throw new GameRuleError('Kamu sudah menurunkan angka 3 atau tidak memegang angka 3.');
+  }
+
+  const players = clonePlayers(state.players);
+  const actor = players.find((p) => p.id === actorId);
+  if (!actor) {
+    throw new GameRuleError('Pemain aktif tidak ditemukan.');
+  }
+
+  const threes = sortCapsaHand(
+    actor.hand.filter((c) => c.rank === '3'),
+    'rank'
+  );
+  actor.hand = sortCapsaHand(
+    actor.hand.filter((c) => c.rank !== '3'),
+    'rank'
+  );
+
+  const capsa = cloneCapsaState(state.capsa);
+  const openingThrees = capsa.openingThrees!;
+  const timestamp = now();
+  const actionLog: ActionLogEntry[] = [...state.actionLog];
+
+  openingThrees.pendingPlayerIds = openingThrees.pendingPlayerIds.filter(
+    (id) => id !== actor.id
+  );
+  openingThrees.drops.push({
+    playerId: actor.id,
+    cards: threes,
+    timestamp,
+  });
+
+  actionLog.push({
+    id: nextCapsaId('log', timestamp),
+    type: 'capsa_discard_threes',
+    actorId: actor.id,
+    cards: threes,
+    comboLabel: 'Buang 3',
+    message: `${actor.name} mengeluarkan angka 3 (${formatCapsaCardsList(threes)}).`,
+    timestamp,
+  });
+
+  if (openingThrees.pendingPlayerIds.length > 0) {
+    return {
+      cards: threes,
+      allCompleted: false,
+      state: {
+        ...state,
+        players,
+        actionLog: trimCapsaLog(actionLog),
+        capsa,
+      },
+    };
+  }
+
+  const threeSpadesDrop = openingThrees.drops.find((d) =>
+    d.cards.some((c) => capsaCardEquals(c, CAPSA_STARTING_CARD))
+  );
+  const threeSpadesOwner = threeSpadesDrop
+    ? players.find((p) => p.id === threeSpadesDrop.playerId && p.hand.length > 0) ?? null
+    : null;
+
+  let opener = threeSpadesOwner;
+  const openedByThreeSpades = Boolean(opener);
+  if (!opener) {
+    opener = findOpeningPlayerAndCard(players)?.opener ?? null;
+  }
+
+  capsa.openingThrees = null;
+  capsa.mustIncludeCard = null;
+
+  if (opener) {
+    actionLog.push({
+      id: nextCapsaId('log', timestamp),
+      type: 'system',
+      actorId: opener.id,
+      message: openedByThreeSpades
+        ? `${opener.name} memegang 3♠ (Waru) dan membuka Putaran #1 secara bebas!`
+        : `Semua angka 3 telah turun! ${opener.name} membuka Putaran #1 secara bebas.`,
+      timestamp,
+    });
+  }
+
+  return {
+    cards: threes,
+    allCompleted: true,
+    state: {
+      ...state,
+      players,
+      currentTurnPlayerId: opener?.id ?? null,
+      actionLog: trimCapsaLog(actionLog),
+      capsa,
     },
   };
 }
@@ -333,6 +494,9 @@ export function applyCapsaPlay(
   }
   if (state.phase !== 'playing') {
     throw new GameRuleError('Permainan tidak sedang berjalan.');
+  }
+  if (state.capsa.openingThrees !== null) {
+    throw new GameRuleError('Tunggu semua pemain mengeluarkan kartu angka 3 terlebih dahulu.');
   }
   if (state.currentTurnPlayerId !== actorId) {
     throw new GameRuleError('Bukan giliran kamu untuk membanting kartu.');
@@ -501,6 +665,9 @@ export function applyCapsaPass(
   }
   if (state.phase !== 'playing') {
     throw new GameRuleError('Permainan tidak sedang berjalan.');
+  }
+  if (state.capsa.openingThrees !== null) {
+    throw new GameRuleError('Tunggu semua pemain mengeluarkan kartu angka 3 terlebih dahulu.');
   }
   if (state.currentTurnPlayerId !== actorId) {
     throw new GameRuleError('Bukan giliran kamu.');

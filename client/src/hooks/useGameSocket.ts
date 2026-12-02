@@ -91,6 +91,7 @@ export interface UseGameSocketReturn {
   submitHompimpaChoice: (choice: HompimpaOrSuitChoice) => Promise<boolean>;
   submitGuess: (action: GuessAction) => Promise<GuessResult | null>;
   submitEventAnswer: (suit: Suit) => Promise<boolean>;
+  discardCapsaThrees: () => Promise<boolean>;
   playCapsaCards: (cards: Card[]) => Promise<CapsaCombo | null>;
   passCapsaTurn: () => Promise<boolean>;
   playAgain: () => Promise<boolean>;
@@ -365,6 +366,11 @@ export function useGameSocket(): UseGameSocketReturn {
     [emitSimpleAck]
   );
 
+  const discardCapsaThrees = useCallback(
+    () => emitSimpleAck((s, cb) => s.emit('game:capsa_discard_threes', cb)),
+    [emitSimpleAck]
+  );
+
   const playCapsaCards = useCallback((cards: Card[]): Promise<CapsaCombo | null> => {
     return new Promise((resolve) => {
       const socket = socketRef.current;
@@ -427,6 +433,7 @@ export function useGameSocket(): UseGameSocketReturn {
     submitHompimpaChoice,
     submitGuess,
     submitEventAnswer,
+    discardCapsaThrees,
     playCapsaCards,
     passCapsaTurn,
     playAgain,
